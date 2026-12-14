@@ -23,6 +23,7 @@ import {
 const CATEGORIES: SpotCategory[] = ['景點', '美食', '咖啡廳', '購物', '汗蒸幕', '住宿', '交通'];
 const ALL_TAGS: SpotTag[] = ['必去', '需預約', 'VBP免費', '雨備', 'SES'];
 const QUICK_CHIPS = ['太宗台', '札嘎其市場', 'The Bay 101', '古來思魚糕', 'Momos Coffee', '31cm海鮮麵'];
+export const WISHLIST_TARGET_ID = '__wishlist__';
 
 interface SpotModalProps {
   initial?: SpotItem | null;
@@ -365,12 +366,13 @@ export const SpotModal: React.FC<SpotModalProps> = ({
           {/* 2. Day + Optional Fixed Time */}
           <div className="grid grid-cols-2 gap-3">
             <div className="min-w-0">
-              <label className="label-cream">放哪一天</label>
+              <label className="label-cream">存放位置</label>
               <select
                 value={targetDayId}
                 onChange={(e) => setTargetDayId(e.target.value)}
                 className="input-cream min-w-0 text-[13.5px]"
               >
+                <option value={WISHLIST_TARGET_ID}>📌 先放「想去清單」（之後再排）</option>
                 {days.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.label}

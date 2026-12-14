@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   ClipboardPaste,
@@ -25,6 +25,7 @@ import {
   testWorkerHealth,
 } from '../services/reelImporter';
 import { BOBO_REEL_WORKER_SOURCE } from '../data/workerCode';
+import { WISHLIST_TARGET_ID } from './SpotModal';
 
 interface ReelImportModalProps {
   trip: TripPlan;
@@ -37,7 +38,6 @@ interface ReelImportModalProps {
 
 export const ReelImportModal: React.FC<ReelImportModalProps> = ({
   trip,
-  activeDayId,
   onAddSpots,
   onConfigSaved,
   onClose,
@@ -63,12 +63,7 @@ export const ReelImportModal: React.FC<ReelImportModalProps> = ({
   const [testingWorker, setTestingWorker] = useState(false);
   const [workerTestMsg, setWorkerTestMsg] = useState('');
 
-  const backupDayId = useMemo(
-    () => trip.days.find((d) => d.isBackup)?.id || activeDayId || trip.days[0]?.id || '',
-    [trip.days, activeDayId]
-  );
-
-  const [bulkDayId, setBulkDayId] = useState(backupDayId);
+  const [bulkDayId, setBulkDayId] = useState(WISHLIST_TARGET_ID);
 
   const selectedCount = candidates.filter((c) => c.selected).length;
   const sym = CURRENCY_META[trip.currency].symbol;
@@ -327,6 +322,7 @@ export const ReelImportModal: React.FC<ReelImportModalProps> = ({
                           }}
                           className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] px-2.5 py-1 text-xs font-bold"
                         >
+                          <option value={WISHLIST_TARGET_ID}>📌 先放「想去清單」</option>
                           {trip.days.map((d) => (
                             <option key={d.id} value={d.id}>
                               {d.label}
@@ -406,6 +402,7 @@ export const ReelImportModal: React.FC<ReelImportModalProps> = ({
                                   }}
                                   className="rounded-lg border border-[#DDD7C9] bg-[#F1EEE7] px-2 py-1 text-[11.5px] font-semibold text-[#2D251E]"
                                 >
+                                  <option value={WISHLIST_TARGET_ID}>📌 想去清單</option>
                                   {trip.days.map((d) => (
                                     <option key={d.id} value={d.id}>
                                       {d.label}

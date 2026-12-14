@@ -36,6 +36,127 @@ export function reorderList<T>(list: T[], fromIndex: number, toIndex: number): T
   return next;
 }
 
+export interface WishlistScheduleSuggestion {
+  spot: SpotItem;
+  recommendedDayId: string;
+  recommendedDayLabel: string;
+  distanceKm: number | null;
+  reason: string;
+  selected: boolean;
+}
+
+/**
+ * Recommends the best Day for each Wishlist spot based on:
+ * 1) Real Haversine proximity to existing spots on each day
+ * 2) Day workload balance (lightly penalizes overcrowded days)
+ * 3) Keyword/area match fallback when coordinates aren't set yet
+ */
+export function recommendWishlistSchedule(trip: TripPlan): WishlistScheduleSuggestion[] {
+  const wishlist = trip.wishlist || [];
+  const activeDays = trip.days.filter((d) => !d.isBackup);
+  if (activeDays.length === 0 || wishlist.length === 0) return [];
+
+  const simulatedCounts = new Map<string, number>();
+  activeDays.forEach((d) => simulatedCounts.set(d.id, d.spots.length));
+
+  return wishlist.map((spot) => {
+    let bestDay = activeDays[0];
+    let bestScore = Infinity;
+    let bestDistKm: number | null = null;
+    let bestNearestName = '';
+
+    const hasCoord = typeof spot.lat === 'number' && typeof spot.lng === 'number';
+    const spotText = `${spot.title} ${spot.localName || ''} ${spot.address || ''} ${spot.transport || ''}`.toLowerCase();
+
+    for (const day of activeDays) {
+      const load = simulatedCounts.get(day.id) || 0;
+      const loadPenalty = Math.max(0, load - 4) * 1.4; // avoid stuffing >4-5 stops into one day
+
+      if (hasCoord) {
+        const dayPts = day.spots.filter(
+          (s) => typeof s.lat === 'number' && typeof s.lng === 'number'
+        );
+        if (dayPts.length > 0) {
+          let minD = Infinity;
+          let nearestTitle = '';
+          for (const dp of dayPts) {
+            const d = haversineKm({ lat: spot.lat!, lng: spot.lng! }, { lat: dp.lat!, lng: dp.lng! });
+            if (d < minD) {
+              minD = d;
+              nearestTitle = dp.title;
+            }
+          }
+          const score = minD + loadPenalty;
+          if (score < bestScore) {
+            bestScore = score;
+            bestDay = day;
+            bestDistKm = Math.round(minD * 10) / 10;
+            bestNearestName = nearestTitle;
+          }
+          continue;
+        }
+      }
+
+      // Text / region fallback when no GPS coordinates exist
+      const dayText = `${day.theme} ${day.spots.map((s) => `${s.title} ${s.address || ''} ${s.transport || ''}`).join(' ')}`.toLowerCase();
+      const areaHints = ['海雲台', '廣安', '青沙浦', '機張', '西面', '田浦', '南浦', '影島', '松島', '甘川', '白淺灘', 'centum', '東萊'];
+      const matchedArea = areaHints.find((k) => spotText.includes(k) && dayText.includes(k));
+      const score = (matchedArea ? 1.0 : 8.0) + loadPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        bestDay = day;
+        bestDistKm = null;
+        bestNearestName = matchedArea ? `同屬「${matchedArea}」區域` : '';
+      }
+    }
+
+    simulatedCounts.set(bestDay.id, (simulatedCounts.get(bestDay.id) || 0) + 1);
+
+    let reason = '';
+    if (bestDistKm !== null && bestNearestName) {
+      const shortNear = bestNearestName.length > 14 ? `${bestNearestName.slice(0, 14)}…` : bestNearestName;
+      reason =
+        bestDistKm <= 1.2
+          ? `距「${shortNear}」僅 ${bestDistKm} km，超順路！`
+          : `離「${shortNear}」最近（約 ${bestDistKm} km），放這天動線最順`;
+    } else if (bestNearestName) {
+      reason = `${bestNearestName}，一起逛最省交通時間`;
+    } else {
+      reason = `這天行程節奏最寬鬆（目前 ${bestDay.spots.length} 個點），排進來最剛好`;
+    }
+
+    return {
+      spot,
+      recommendedDayId: bestDay.id,
+      recommendedDayLabel: bestDay.label,
+      distanceKm: bestDistKm,
+      reason,
+      selected: true,
+    };
+  });
+}
+
+export function formatWishlistForAiPlanner(trip: TripPlan): string {
+  const wishlist = trip.wishlist || [];
+  const lines: string[] = [];
+  lines.push(`請幫我把以下「想去清單」順路排進我的行程《${trip.title}》（${trip.startDate} ～ ${trip.endDate}）：`);
+  lines.push('');
+  wishlist.forEach((s, idx) => {
+    const extra = [s.category, s.localName, s.transport, s.note].filter(Boolean).join('｜');
+    lines.push(`${idx + 1}. ${s.title}${extra ? `（${extra}）` : ''}`);
+  });
+  lines.push('');
+  lines.push('目前各天主題參考：');
+  trip.days
+    .filter((d) => !d.isBackup)
+    .forEach((d) => {
+      lines.push(`- ${d.label}：${d.theme}（已有 ${d.spots.length} 個點）`);
+    });
+  lines.push('');
+  lines.push('請先列出建議放哪一天、原因與順路時間順序讓我確認！');
+  return lines.join('\n');
+}
+
 export function computeDaySchedule(day: TripDay): ComputedSpot[] {
   let cursor = parseTimeToMins(day.startTime || '09:00');
   return day.spots.map((spot, idx) => {

@@ -15,6 +15,7 @@ export function createBusan2027StarterTrip(): TripPlan {
     flightBudgetTwd: 9500,
     passBudgetTwd: 1950,
     updatedAt: 1000,
+    wishlist: [],
     flights: [
       {
         id: 'fl-out',
@@ -711,6 +712,7 @@ export function createBlankTrip(
     splitMatesUrl: '',
     flightBudgetTwd: 0,
     passBudgetTwd: 0,
+    wishlist: [],
     days,
     flights: [],
     hotels: [],

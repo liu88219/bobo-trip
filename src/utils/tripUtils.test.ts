@@ -8,6 +8,7 @@ import {
   formatLineTextItinerary,
   optimizeSpotsOrder,
   parseCoordsFromUrl,
+  recommendWishlistSchedule,
   reorderList,
 } from './tripUtils';
 import {
@@ -142,5 +143,37 @@ describe('BoboTrip core utilities', () => {
 
     const cafeHits = searchCuratedBusanPlaces('momos');
     expect(cafeHits[0].category).toBe('咖啡廳');
+  });
+
+  it('recommends geographically closest days for wishlist spots', () => {
+    const trip = createBusan2027StarterTrip();
+    trip.wishlist = [
+      {
+        id: 'w-coralani',
+        title: 'Coralani 機張海景咖啡',
+        category: '咖啡廳',
+        durationMins: 75,
+        travelMinsAfter: 15,
+        lat: 35.1846,
+        lng: 129.2059,
+        tags: [],
+      },
+      {
+        id: 'w-having',
+        title: 'Having Moment 白淺灘咖啡',
+        category: '咖啡廳',
+        durationMins: 60,
+        travelMinsAfter: 15,
+        lat: 35.0802,
+        lng: 129.0432,
+        tags: [],
+      },
+    ];
+    const recs = recommendWishlistSchedule(trip);
+    expect(recs).toHaveLength(2);
+    // Coralani is right next to Haedong Yonggungsa / Skyline Luge on Day 2
+    expect(recs[0].recommendedDayId).toBe('day-2');
+    // Having Moment is right next to Huinnyeoul Culture Village on Day 3
+    expect(recs[1].recommendedDayId).toBe('day-3');
   });
 });

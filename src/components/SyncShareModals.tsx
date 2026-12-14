@@ -14,6 +14,7 @@ import {
   Calendar,
   Share2,
   Image as ImageIcon,
+  Edit3,
 } from 'lucide-react';
 import { BoboTripState, CURRENCY_META, CurrencyCode, TripPlan } from '../types/trip';
 import {
@@ -404,9 +405,20 @@ interface VaultTripsModalProps {
   passcode: string;
   fingerprintBadge: string;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'pending';
+  initialEditingTripId?: string | null;
   onConnectPasscode: (pass: string) => Promise<void>;
   onDisconnectPasscode: () => void;
   onSelectTrip: (tripId: string) => void;
+  onUpdateTripMeta: (
+    tripId: string,
+    patch: {
+      title: string;
+      destination: string;
+      startDate: string;
+      endDate: string;
+      currency: CurrencyCode;
+    }
+  ) => void;
   onCreateTrip: (
     title: string,
     dest: string,
@@ -424,9 +436,11 @@ export const VaultTripsModal: React.FC<VaultTripsModalProps> = ({
   passcode,
   fingerprintBadge,
   syncStatus,
+  initialEditingTripId = null,
   onConnectPasscode,
   onDisconnectPasscode,
   onSelectTrip,
+  onUpdateTripMeta,
   onCreateTrip,
   onDeleteTrip,
   onRestoreSnapshot,
@@ -439,6 +453,27 @@ export const VaultTripsModal: React.FC<VaultTripsModalProps> = ({
   const [showSnapshots, setShowSnapshots] = useState(false);
   const [modalTab, setModalTab] = useState<'trips' | 'sync'>('trips');
   const [showNewForm, setShowNewForm] = useState(false);
+
+  // Edit existing trip meta state
+  const initTrip = initialEditingTripId
+    ? state.trips.find((t) => t.id === initialEditingTripId) || null
+    : null;
+  const [editingTripId, setEditingTripId] = useState<string | null>(initTrip?.id || null);
+  const [editTitle, setEditTitle] = useState(initTrip?.title || '');
+  const [editDest, setEditDest] = useState(initTrip?.destination || '');
+  const [editStart, setEditStart] = useState(initTrip?.startDate || '');
+  const [editEnd, setEditEnd] = useState(initTrip?.endDate || '');
+  const [editCurrency, setEditCurrency] = useState<CurrencyCode>(initTrip?.currency || 'KRW');
+
+  const startEditTrip = (t: TripPlan) => {
+    setShowNewForm(false);
+    setEditingTripId(t.id);
+    setEditTitle(t.title);
+    setEditDest(t.destination);
+    setEditStart(t.startDate);
+    setEditEnd(t.endDate);
+    setEditCurrency(t.currency);
+  };
 
   const defaultStart = (() => {
     const d = new Date();
@@ -512,6 +547,99 @@ export const VaultTripsModal: React.FC<VaultTripsModalProps> = ({
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-4">
           {modalTab === 'trips' && (
             <>
+              {/* Inline Edit Trip Name & Dates Form */}
+              {editingTripId && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!editTitle.trim()) return;
+                    onUpdateTripMeta(editingTripId, {
+                      title: editTitle.trim(),
+                      destination: editDest.trim(),
+                      startDate: editStart,
+                      endDate: editEnd,
+                      currency: editCurrency,
+                    });
+                    setEditingTripId(null);
+                  }}
+                  className="rounded-2xl bg-[#F6EFE0] border border-[#E6BC52] p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#3F2E0C]">
+                      ✏️ 編輯旅程名稱與基本資訊
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingTripId(null)}
+                      className="text-xs font-semibold text-[#8A7E70]"
+                    >
+                      取消
+                    </button>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="label-cream">旅程名稱 *</label>
+                    <input
+                      required
+                      autoFocus
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      placeholder="輸入新的行程名稱…"
+                      className="input-cream py-2 text-sm min-w-0 bg-[#FFFEFA]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="min-w-0">
+                      <label className="label-cream">目的地</label>
+                      <input
+                        value={editDest}
+                        onChange={(e) => setEditDest(e.target.value)}
+                        className="input-cream py-2 text-xs min-w-0 bg-[#FFFEFA]"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="label-cream">當地幣別</label>
+                      <select
+                        value={editCurrency}
+                        onChange={(e) => setEditCurrency(e.target.value as CurrencyCode)}
+                        className="input-cream py-2 text-xs min-w-0 bg-[#FFFEFA]"
+                      >
+                        {(Object.keys(CURRENCY_META) as CurrencyCode[]).map((c) => (
+                          <option key={c} value={c}>
+                            {CURRENCY_META[c].name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="min-w-0">
+                      <label className="label-cream">出發日期</label>
+                      <input
+                        type="date"
+                        value={editStart}
+                        onChange={(e) => setEditStart(e.target.value)}
+                        className="input-cream py-2 text-xs min-w-0 bg-[#FFFEFA] appearance-none"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="label-cream">結束日期</label>
+                      <input
+                        type="date"
+                        value={editEnd}
+                        onChange={(e) => setEditEnd(e.target.value)}
+                        className="input-cream py-2 text-xs min-w-0 bg-[#FFFEFA] appearance-none"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-bold doodle-btn"
+                  >
+                    儲存行程名稱與設定
+                  </button>
+                </form>
+              )}
+
               <div className="space-y-2.5">
                 {state.trips.map((t) => {
                   const active = t.id === state.activeTripId;
@@ -539,15 +667,25 @@ export const VaultTripsModal: React.FC<VaultTripsModalProps> = ({
                           {t.currency}
                         </div>
                       </button>
-                      {state.trips.length > 1 && (
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
-                          onClick={() => onDeleteTrip(t.id)}
-                          className="p-1.5 rounded-lg text-[#8A7E70] hover:text-[#C83D33]"
-                          title="刪除此旅程"
+                          type="button"
+                          onClick={() => startEditTrip(t)}
+                          className="p-1.5 rounded-lg bg-[#FAF8F3] border border-[#DDD7C9] text-[#5C5044] hover:text-[#2D251E]"
+                          title="修改行程名稱與日期"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Edit3 className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                        {state.trips.length > 1 && (
+                          <button
+                            onClick={() => onDeleteTrip(t.id)}
+                            className="p-1.5 rounded-lg text-[#8A7E70] hover:text-[#C83D33]"
+                            title="刪除此旅程"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

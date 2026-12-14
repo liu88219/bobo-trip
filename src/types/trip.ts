@@ -109,6 +109,7 @@ export interface TripPlan {
   flightBudgetTwd?: number;
   passBudgetTwd?: number;
   days: TripDay[];
+  wishlist?: SpotItem[];
   flights: FlightInfo[];
   hotels: HotelInfo[];
   vouchers: VoucherItem[];

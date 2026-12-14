@@ -13,6 +13,8 @@ import {
   AlertTriangle,
   ChevronsUpDown,
   Film,
+  Edit3,
+  Bookmark,
 } from 'lucide-react';
 import {
   BoboTripState,
@@ -47,8 +49,9 @@ import {
 import { deriveVaultIdentity } from './services/cryptoVault';
 import { TimelineList } from './components/TimelineList';
 import { AgendaDrawerView } from './components/AgendaDrawerView';
+import { WishlistPool } from './components/WishlistPool';
 import { TripMapView } from './components/TripMapView';
-import { SpotModal } from './components/SpotModal';
+import { SpotModal, WISHLIST_TARGET_ID } from './components/SpotModal';
 import { TicketsTab } from './components/TicketsTab';
 import { ChecklistTab } from './components/ChecklistTab';
 import { BudgetTab } from './components/BudgetTab';
@@ -82,14 +85,27 @@ export default function App() {
   const [sharedKey, setSharedKey] = useState<string>('');
   const [isReadOnlyShare, setIsReadOnlyShare] = useState(false);
   const [viewMode, setViewMode] = useState<'timeline' | 'agenda'>('timeline');
+  const [itinerarySection, setItinerarySection] = useState<'days' | 'wishlist'>('days');
+
+  // Inline Day Title/Theme Edit state
+  const [editingDayId, setEditingDayId] = useState<string | null>(null);
+  const [editDayLabel, setEditDayLabel] = useState('');
+  const [editDayTheme, setEditDayTheme] = useState('');
 
   // Modals & toast
-  const [spotModal, setSpotModal] = useState<{ open: boolean; editing: SpotItem | null }>({
+  const [spotModal, setSpotModal] = useState<{
+    open: boolean;
+    editing: SpotItem | null;
+    defaultTargetId?: string;
+  }>({
     open: false,
     editing: null,
   });
   const [shareOpen, setShareOpen] = useState(false);
-  const [vaultOpen, setVaultOpen] = useState(false);
+  const [vaultState, setVaultState] = useState<{ open: boolean; editTripId: string | null }>({
+    open: false,
+    editTripId: null,
+  });
   const [reelOpen, setReelOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -169,7 +185,7 @@ export default function App() {
       }
 
       if (!activePass) {
-        if (!silent) setVaultOpen(true);
+        if (!silent) setVaultState({ open: true, editTripId: null });
         return;
       }
 
@@ -446,47 +462,131 @@ export default function App() {
   };
 
   const handleSaveSpot = (spot: SpotItem, targetDayId: string) => {
-    updateActiveTrip((t) => ({
-      ...t,
-      days: t.days.map((d) => {
-        const without = d.spots.filter((s) => s.id !== spot.id);
-        if (d.id !== targetDayId) return { ...d, spots: without };
-        const existedInSameDay = d.spots.some((s) => s.id === spot.id);
-        if (existedInSameDay) {
-          return { ...d, spots: d.spots.map((s) => (s.id === spot.id ? spot : s)) };
-        }
-        return { ...d, spots: [...without, spot] };
-      }),
-    }));
-    setActiveDayId(targetDayId);
+    updateActiveTrip((t) => {
+      const cleanedDays = t.days.map((d) => ({
+        ...d,
+        spots: d.spots.filter((s) => s.id !== spot.id),
+      }));
+      const cleanedWishlist = (t.wishlist || []).filter((s) => s.id !== spot.id);
+
+      if (targetDayId === WISHLIST_TARGET_ID) {
+        const existedInWishlist = (t.wishlist || []).some((s) => s.id === spot.id);
+        return {
+          ...t,
+          days: cleanedDays,
+          wishlist: existedInWishlist
+            ? (t.wishlist || []).map((s) => (s.id === spot.id ? spot : s))
+            : [...cleanedWishlist, spot],
+        };
+      }
+
+      return {
+        ...t,
+        wishlist: cleanedWishlist,
+        days: t.days.map((d) => {
+          const without = d.spots.filter((s) => s.id !== spot.id);
+          if (d.id !== targetDayId) return { ...d, spots: without };
+          const existedInSameDay = d.spots.some((s) => s.id === spot.id);
+          if (existedInSameDay) {
+            return { ...d, spots: d.spots.map((s) => (s.id === spot.id ? spot : s)) };
+          }
+          return { ...d, spots: [...without, spot] };
+        }),
+      };
+    });
+    if (targetDayId === WISHLIST_TARGET_ID) {
+      setItinerarySection('wishlist');
+      showToast('📌 已存進「想去清單」！隨時可按順路推薦排進各天');
+    } else {
+      setItinerarySection('days');
+      setActiveDayId(targetDayId);
+      showToast('✅ 行程點已更新！');
+    }
     setSpotModal({ open: false, editing: null });
-    showToast('✅ 行程點已更新！');
   };
 
   const handleDeleteSpot = (spotId: string) => {
     updateActiveTrip((t) => ({
       ...t,
       days: t.days.map((d) => ({ ...d, spots: d.spots.filter((s) => s.id !== spotId) })),
+      wishlist: (t.wishlist || []).filter((s) => s.id !== spotId),
     }));
     setSpotModal({ open: false, editing: null });
-    showToast('🗑️ 已移除該行程點');
+    showToast('🗑️ 已移除該地點');
   };
 
   const handleAddExtractedSpots = (items: Array<{ targetDayId: string; spot: SpotItem }>) => {
     if (items.length === 0) return;
-    updateActiveTrip((t) => ({
-      ...t,
-      days: t.days.map((d) => {
-        const toAdd = items.filter((it) => it.targetDayId === d.id).map((it) => it.spot);
-        if (toAdd.length === 0) return d;
-        return { ...d, spots: [...d.spots, ...toAdd] };
-      }),
-    }));
-    const uniqueDays = Array.from(new Set(items.map((it) => it.targetDayId)));
-    if (uniqueDays.length === 1) {
-      setActiveDayId(uniqueDays[0]);
+    updateActiveTrip((t) => {
+      const toWishlist = items
+        .filter((it) => it.targetDayId === WISHLIST_TARGET_ID)
+        .map((it) => it.spot);
+      return {
+        ...t,
+        wishlist: [...(t.wishlist || []), ...toWishlist],
+        days: t.days.map((d) => {
+          const toAdd = items.filter((it) => it.targetDayId === d.id).map((it) => it.spot);
+          if (toAdd.length === 0) return d;
+          return { ...d, spots: [...d.spots, ...toAdd] };
+        }),
+      };
+    });
+    const uniqueTargets = Array.from(new Set(items.map((it) => it.targetDayId)));
+    if (uniqueTargets.length === 1 && uniqueTargets[0] === WISHLIST_TARGET_ID) {
+      setItinerarySection('wishlist');
+      showToast(`📌 已把 ${items.length} 個地點存進「想去清單」！`);
+      return;
+    }
+    if (uniqueTargets.length === 1) {
+      setItinerarySection('days');
+      setActiveDayId(uniqueTargets[0]);
     }
     showToast(`🎉 已把 ${items.length} 個影片景點加入行程並定位上地圖！`);
+  };
+
+  const handleApplyWishlistSuggestions = (
+    assignments: Array<{ spotId: string; targetDayId: string }>,
+    optimizeAfter: boolean
+  ) => {
+    if (assignments.length === 0) return;
+    const assignMap = new Map(assignments.map((a) => [a.spotId, a.targetDayId]));
+    const touchedDayIds = new Set(assignments.map((a) => a.targetDayId));
+
+    updateActiveTrip((t) => {
+      const currentWish = t.wishlist || [];
+      const movingByDay = new Map<string, SpotItem[]>();
+      const remainingWish: SpotItem[] = [];
+
+      for (const s of currentWish) {
+        const dest = assignMap.get(s.id);
+        if (dest) {
+          if (!movingByDay.has(dest)) movingByDay.set(dest, []);
+          movingByDay.get(dest)!.push(s);
+        } else {
+          remainingWish.push(s);
+        }
+      }
+
+      const nextDays = t.days.map((d) => {
+        const incoming = movingByDay.get(d.id);
+        if (!incoming || incoming.length === 0) return d;
+        const combined = [...d.spots, ...incoming];
+        if (optimizeAfter && !d.isBackup && combined.length >= 3) {
+          const ordered = optimizeSpotsOrder(combined).map((s, i) =>
+            i === 0 ? s : { ...s, fixedTime: undefined }
+          );
+          return { ...d, spots: ordered };
+        }
+        return { ...d, spots: combined };
+      });
+
+      return { ...t, wishlist: remainingWish, days: nextDays };
+    });
+
+    const firstDay = Array.from(touchedDayIds)[0];
+    setItinerarySection('days');
+    if (firstDay) setActiveDayId(firstDay);
+    showToast(`✨ 已順路把 ${assignments.length} 個想去地點排進行程！`);
   };
 
   const handleReelConfigSaved = (cfg: ReelImporterConfig) => {
@@ -568,37 +668,49 @@ export default function App() {
       {/* Sticky Cream Top Header */}
       <header className="sticky top-0 z-30 bg-[#FAF8F3]/95 backdrop-blur-md border-b border-[#DDD7C9]">
         <div className="max-w-2xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <button
-            onClick={() => setVaultOpen(true)}
-            className="flex items-center gap-2.5 min-w-0 text-left"
-          >
-            <img
-              src="./icon-192.png"
-              alt="BoboTrip"
-              className="w-9 h-9 rounded-[11px] shadow-sm border border-[#E6BC52] shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="text-[14.5px] font-bold leading-tight flex items-center gap-1 truncate">
-                <span className="truncate">{activeTrip.title}</span>
-                <CaretDown className="w-3.5 h-3.5 text-[#8A7E70] shrink-0" />
-              </div>
-              <div className="text-[11.5px] font-medium text-[#7A6E61] flex items-center gap-1.5 mt-0.5 tabular-nums">
-                <span>
-                  {activeTrip.startDate} ～ {activeTrip.endDate}
-                </span>
-                {fingerprintBadge && (
-                  <span className="px-1.5 rounded-full bg-[#EFECE4] text-[#5C5044] font-semibold">
-                    {fingerprintBadge}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              onClick={() => setVaultState({ open: true, editTripId: null })}
+              className="flex items-center gap-2.5 min-w-0 text-left"
+            >
+              <img
+                src="./icon-192.png"
+                alt="BoboTrip"
+                className="w-9 h-9 rounded-[11px] shadow-sm border border-[#E6BC52] shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="text-[14.5px] font-bold leading-tight flex items-center gap-1 truncate">
+                  <span className="truncate">{activeTrip.title}</span>
+                  <CaretDown className="w-3.5 h-3.5 text-[#8A7E70] shrink-0" />
+                </div>
+                <div className="text-[11.5px] font-medium text-[#7A6E61] flex items-center gap-1.5 mt-0.5 tabular-nums">
+                  <span>
+                    {activeTrip.startDate} ～ {activeTrip.endDate}
                   </span>
-                )}
-                {syncStatus === 'pending' && (
-                  <span className="px-1.5 rounded-full bg-[#C83D33]/15 text-[#C83D33] font-semibold">
-                    待同步
-                  </span>
-                )}
+                  {fingerprintBadge && (
+                    <span className="px-1.5 rounded-full bg-[#EFECE4] text-[#5C5044] font-semibold">
+                      {fingerprintBadge}
+                    </span>
+                  )}
+                  {syncStatus === 'pending' && (
+                    <span className="px-1.5 rounded-full bg-[#C83D33]/15 text-[#C83D33] font-semibold">
+                      待同步
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+            {!isReadOnlyShare && (
+              <button
+                onClick={() => setVaultState({ open: true, editTripId: activeTrip.id })}
+                className="w-7 h-7 rounded-lg bg-[#EFECE4] border border-[#DDD7C9] flex items-center justify-center text-[#5C5044] shrink-0"
+                title="修改行程名稱與日期"
+                aria-label="修改行程名稱與日期"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -670,7 +782,7 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 1: STYLE 1 CLEAN LEFT TIMELINE OR STYLE 3 COMPANION AGENDA */}
+        {/* TAB 1: ITINERARY (DAYS TIMELINE vs WISHLIST POOL vs STYLE 3 AGENDA) */}
         {tab === 'itinerary' && viewMode === 'agenda' && (
           <div className="space-y-3.5">
             <div className="flex items-center justify-between px-1">
@@ -718,6 +830,65 @@ export default function App() {
               )}
             </div>
 
+            {/* Clean 2-Mode Switcher: Daily Timeline vs Wishlist Pool */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#E3DDD0]/80 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setItinerarySection('days')}
+                className={`py-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 ${
+                  itinerarySection === 'days'
+                    ? 'bg-[#FAF8F3] text-[#2D251E] shadow-sm'
+                    : 'text-[#6B5E51]'
+                }`}
+              >
+                <CalendarDays className="w-3.5 h-3.5 text-[#C48E63]" />
+                <span>每日行程表</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setItinerarySection('wishlist')}
+                className={`py-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 ${
+                  itinerarySection === 'wishlist'
+                    ? 'bg-[#FAF8F3] text-[#2D251E] shadow-sm'
+                    : 'text-[#6B5E51]'
+                }`}
+              >
+                <Bookmark className="w-3.5 h-3.5 text-[#C48E63]" />
+                <span>📌 想去清單</span>
+                {(activeTrip.wishlist?.length || 0) > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#F2CA62] text-[#3F2E0C] text-[11px]">
+                    {activeTrip.wishlist?.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {itinerarySection === 'wishlist' ? (
+              <WishlistPool
+                trip={activeTrip}
+                readOnly={isReadOnlyShare}
+                onAddWishlistSpot={() =>
+                  setSpotModal({
+                    open: true,
+                    editing: null,
+                    defaultTargetId: WISHLIST_TARGET_ID,
+                  })
+                }
+                onEditWishlistSpot={(spot) =>
+                  setSpotModal({
+                    open: true,
+                    editing: spot,
+                    defaultTargetId: WISHLIST_TARGET_ID,
+                  })
+                }
+                onDeleteWishlistSpot={handleDeleteSpot}
+                onMoveSingleToDay={(spot, dayId) => handleSaveSpot(spot, dayId)}
+                onApplySuggestions={handleApplyWishlistSuggestions}
+                onToast={showToast}
+              />
+            ) : (
+              <>
+
             {/* Day selector pills */}
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {activeTrip.days.map((d) => (
@@ -761,62 +932,137 @@ export default function App() {
               )}
             </div>
 
-            {/* Clean Day Summary + Filter + Expand All Bar */}
+            {/* Clean Day Summary + Inline Day Rename + Filter + Expand All Bar */}
             {activeDay && (
               <div className="doodle-card px-4 py-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-bold text-[#2D251E] truncate">
-                      {activeDay.theme}
-                    </div>
-                    <div className="text-xs text-[#7A6E61] flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
-                      {!activeDay.isBackup && (
-                        <span className="inline-flex items-center gap-1">
-                          <span>出發</span>
-                          {!isReadOnlyShare ? (
-                            <input
-                              type="time"
-                              value={activeDay.startTime}
-                              onChange={(e) =>
-                                updateActiveTrip((t) => ({
-                                  ...t,
-                                  days: t.days.map((d) =>
-                                    d.id === activeDay.id
-                                      ? { ...d, startTime: e.target.value }
-                                      : d
-                                  ),
-                                }))
+                {editingDayId === activeDay.id ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      updateActiveTrip((t) => ({
+                        ...t,
+                        days: t.days.map((d) =>
+                          d.id === activeDay.id
+                            ? {
+                                ...d,
+                                label: editDayLabel.trim() || d.label,
+                                theme: editDayTheme.trim() || d.theme,
                               }
-                              className="bg-[#EFECE4] rounded-lg px-2 py-0.5 font-semibold text-[#2D251E] text-xs tabular-nums"
-                            />
-                          ) : (
-                            <span className="font-semibold">{activeDay.startTime}</span>
-                          )}
-                        </span>
-                      )}
-                      {!isReadOnlyShare && tagFilter === 'all' && (
-                        <span className="text-[#9A8E80]">· 按住 ⋮⋮ 上下拖曳改順序</span>
-                      )}
+                            : d
+                        ),
+                      }));
+                      setEditingDayId(null);
+                      showToast('✅ 已更新當天標題與主題！');
+                    }}
+                    className="space-y-2"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        value={editDayLabel}
+                        onChange={(e) => setEditDayLabel(e.target.value)}
+                        placeholder="標籤（例：Day 1 · 1/13 三）"
+                        className="input-cream py-1.5 text-xs min-w-0"
+                      />
+                      <input
+                        value={editDayTheme}
+                        onChange={(e) => setEditDayTheme(e.target.value)}
+                        placeholder="當天主題（例：海雲台慢活日）"
+                        className="input-cream py-1.5 text-xs min-w-0"
+                      />
                     </div>
+                    <div className="flex justify-end gap-1.5 text-xs font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setEditingDayId(null)}
+                        className="px-3 py-1 rounded-xl bg-[#EFECE4] text-[#5C5044]"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-3.5 py-1 rounded-xl bg-[#2D251E] text-[#FAF8F3]"
+                      >
+                        儲存
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <div className="text-[15px] font-bold text-[#2D251E] truncate">
+                          {activeDay.theme}
+                        </div>
+                        {!isReadOnlyShare && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDayId(activeDay.id);
+                              setEditDayLabel(activeDay.label);
+                              setEditDayTheme(activeDay.theme);
+                            }}
+                            className="p-1 rounded-lg text-[#9A8E80] hover:text-[#2D251E] hover:bg-[#EFECE4] shrink-0"
+                            title="修改當天標題與主題"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#7A6E61] flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                        {!activeDay.isBackup && (
+                          <span className="inline-flex items-center gap-1">
+                            <span>出發</span>
+                            {!isReadOnlyShare ? (
+                              <input
+                                type="time"
+                                value={activeDay.startTime}
+                                onChange={(e) =>
+                                  updateActiveTrip((t) => ({
+                                    ...t,
+                                    days: t.days.map((d) =>
+                                      d.id === activeDay.id
+                                        ? { ...d, startTime: e.target.value }
+                                        : d
+                                    ),
+                                  }))
+                                }
+                                className="bg-[#EFECE4] rounded-lg px-2 py-0.5 font-semibold text-[#2D251E] text-xs tabular-nums"
+                              />
+                            ) : (
+                              <span className="font-semibold">{activeDay.startTime}</span>
+                            )}
+                          </span>
+                        )}
+                        {!isReadOnlyShare && tagFilter === 'all' && (
+                          <span className="text-[#9A8E80]">· 按住 ⋮⋮ 上下拖曳改順序</span>
+                        )}
+                      </div>
+                    </div>
+                    {!isReadOnlyShare && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          onClick={() => setReelOpen(true)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl bg-[#EFECE4] border border-[#DDD7C9] text-[#2D251E] text-xs font-bold doodle-btn"
+                          title="貼 IG Reels / YouTube 網址抽景點"
+                        >
+                          <Film className="w-3.5 h-3.5 text-[#C48E63]" /> Reels
+                        </button>
+                        <button
+                          onClick={() =>
+                            setSpotModal({
+                              open: true,
+                              editing: null,
+                              defaultTargetId: activeDay.id,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold doodle-btn"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> 新增
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  {!isReadOnlyShare && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => setReelOpen(true)}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl bg-[#EFECE4] border border-[#DDD7C9] text-[#2D251E] text-xs font-bold doodle-btn"
-                        title="貼 IG Reels / YouTube 網址抽景點"
-                      >
-                        <Film className="w-3.5 h-3.5 text-[#C48E63]" /> Reels
-                      </button>
-                      <button
-                        onClick={() => setSpotModal({ open: true, editing: null })}
-                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold doodle-btn"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> 新增
-                      </button>
-                    </div>
-                  )}
-                </div>
+                )}
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
@@ -884,10 +1130,14 @@ export default function App() {
                   ),
                 }))
               }
-              onEditSpot={(spot) => setSpotModal({ open: true, editing: spot })}
+              onEditSpot={(spot) =>
+                setSpotModal({ open: true, editing: spot, defaultTargetId: activeDay?.id })
+              }
               onDeleteSpot={handleDeleteSpot}
               onMoveSpot={handleReorderSpot}
             />
+              </>
+            )}
           </div>
         )}
 
@@ -973,7 +1223,7 @@ export default function App() {
         <SpotModal
           initial={spotModal.editing}
           days={activeTrip.days}
-          currentDayId={activeDay.id}
+          currentDayId={spotModal.defaultTargetId || activeDay.id}
           currencySymbol={sym}
           destinationHint={activeTrip.destination || activeTrip.title}
           onClose={() => setSpotModal({ open: false, editing: null })}
@@ -1009,15 +1259,43 @@ export default function App() {
       )}
 
       {/* Vault & Trips Switcher Modal */}
-      {vaultOpen && (
+      {vaultState.open && (
         <VaultTripsModal
           state={state}
           passcode={passcode}
           fingerprintBadge={fingerprintBadge}
           syncStatus={syncStatus}
+          initialEditingTripId={vaultState.editTripId}
           onConnectPasscode={handleConnectPasscode}
           onDisconnectPasscode={handleDisconnectPasscode}
           onSelectTrip={(id) => commitState((prev) => ({ ...prev, activeTripId: id }))}
+          onUpdateTripMeta={(tripId, patch) => {
+            commitState((prev) => {
+              const now = Date.now();
+              return {
+                ...prev,
+                updatedAt: now,
+                trips: prev.trips.map((t) =>
+                  t.id === tripId
+                    ? {
+                        ...t,
+                        title: patch.title,
+                        destination: patch.destination,
+                        startDate: patch.startDate,
+                        endDate: patch.endDate,
+                        currency: patch.currency,
+                        exchangeRateToTwd:
+                          patch.currency !== t.currency
+                            ? CURRENCY_META[patch.currency].defaultToTwd
+                            : t.exchangeRateToTwd,
+                        updatedAt: now,
+                      }
+                    : t
+                ),
+              };
+            });
+            showToast('✅ 已更新行程名稱與設定！');
+          }}
           onCreateTrip={(title, dest, start, daysCount, currency) => {
             const created = createBlankTrip(title, dest, start, daysCount, currency);
             commitState((prev) => ({
@@ -1054,7 +1332,7 @@ export default function App() {
               showToast('⚠️ 快照還原失敗');
             }
           }}
-          onClose={() => setVaultOpen(false)}
+          onClose={() => setVaultState({ open: false, editTripId: null })}
         />
       )}
     </div>
