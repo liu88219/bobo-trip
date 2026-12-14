@@ -1,0 +1,15 @@
+<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="c" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.62" numOctaves="4" seed="7" result="g"/>
+      <feDisplacementMap in="SourceGraphic" in2="g" scale="1.9" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="#F7CE6A"/>
+  <g filter="url(#c)">
+    <path d="M59.5 34C51 17 29 22 33 43C23 53 21 82 31 95C42 104 78 104 89 95C99 82 97 53 87 43C91 22 69 17 60.5 34Z" fill="#C99661"/>
+    <circle cx="52.5" cy="56" r="2.9" fill="#171210"/>
+    <circle cx="67.5" cy="56" r="2.9" fill="#171210"/>
+    <ellipse cx="60" cy="69.5" rx="7.2" ry="8.4" fill="#171210"/>
+  </g>
+</svg>

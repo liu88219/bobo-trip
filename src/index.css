@@ -1,0 +1,100 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background-color: #ece8df;
+  color: #2d251e;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+body {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@layer components {
+  .doodle-card {
+    background: #faf8f3;
+    border: 1.5px solid #ddd7c9;
+    border-radius: 1.45rem;
+    box-shadow: 0 8px 24px -6px rgba(60, 48, 36, 0.07);
+  }
+
+  .doodle-card-soft {
+    background: #efece4;
+    border: 1px solid #e3ddd0;
+    border-radius: 1.15rem;
+  }
+
+  .doodle-btn {
+    border-radius: 1rem;
+    box-shadow: 0 3px 0 rgba(30, 24, 20, 0.13);
+    transition:
+      transform 0.12s ease,
+      box-shadow 0.12s ease,
+      filter 0.15s ease;
+  }
+
+  .doodle-btn:hover {
+    filter: brightness(1.03);
+  }
+
+  .doodle-btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 rgba(30, 24, 20, 0.13);
+  }
+
+  .input-cream {
+    @apply w-full rounded-2xl border border-[#DDD7C9] bg-[#FFFDF8] px-3.5 py-2.5 text-[14px] text-[#2D251E] placeholder:text-[#A79C8E] focus:outline-none focus:ring-2 focus:ring-[#F2CA62]/70 focus:border-[#E6BC52];
+  }
+
+  .label-cream {
+    @apply block text-[12px] font-bold tracking-wide text-[#8A7E70] mb-1;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Warm creamy Dinotaeng tint for OpenStreetMap Leaflet tiles */
+.bobo-cream-map .leaflet-tile-pane {
+  filter: sepia(22%) saturate(78%) brightness(102%) contrast(94%);
+}
+
+.bobo-cream-map .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(250, 248, 243, 0.85) !important;
+  color: #8a7e70 !important;
+}
+
+.bobo-pin-marker {
+  background: transparent;
+  border: none;
+}
+
+.sheet-enter {
+  animation: sheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sheetUp {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

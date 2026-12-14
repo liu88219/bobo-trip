@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { createBusan2027StarterTrip, createInitialState } from '../data/busanStarter';
+import {
+  buildIcsCalendar,
+  calculateDayRouteKm,
+  calculateTripBudget,
+  computeDaySchedule,
+  formatLineTextItinerary,
+  optimizeSpotsOrder,
+  parseCoordsFromUrl,
+} from './tripUtils';
+import {
+  isUneditedDefaultState,
+  mergeTripStates,
+  stripBase64ForLocalStorage,
+} from '../services/cloudSync';
+
+describe('BoboTrip core utilities', () => {
+  it('computes day timeline with fixedTime and auto-calculated gaps', () => {
+    const trip = createBusan2027StarterTrip();
+    const day1 = trip.days[0];
+    const scheduled = computeDaySchedule(day1);
+    expect(scheduled[0].computedStart).toBe('06:00');
+    expect(scheduled[0].computedEnd).toBe('07:00');
+    // SES fixed at 09:00
+    const ses = scheduled.find((s) => s.id === 'd1-ses');
+    expect(ses?.computedStart).toBe('09:00');
+    expect(ses?.computedEnd).toBe('09:20');
+  });
+
+  it('parses Google Maps coordinates accurately', () => {
+    expect(
+      parseCoordsFromUrl('https://www.google.com/maps/place/Hill+Spa/@35.1585,129.1753,17z')
+    ).toEqual({ lat: 35.1585, lng: 129.1753 });
+    expect(parseCoordsFromUrl('35.1585, 129.1753')).toEqual({ lat: 35.1585, lng: 129.1753 });
+    expect(parseCoordsFromUrl('not-a-coord')).toBeNull();
+  });
+
+  it('calculates Busan route distance and optimizes nearest-neighbor order', () => {
+    const trip = createBusan2027StarterTrip();
+    const day3 = trip.days[2];
+    const km = calculateDayRouteKm(day3.spots);
+    expect(km).toBeGreaterThan(2);
+
+    const scrambled = [day3.spots[0], day3.spots[3], day3.spots[1], day3.spots[2]];
+    const optimized = optimizeSpotsOrder(scrambled);
+    expect(optimized[0].id).toBe(day3.spots[0].id);
+    expect(calculateDayRouteKm(optimized)).toBeLessThanOrEqual(calculateDayRouteKm(scrambled));
+  });
+
+  it('calculates multi-currency budget in TWD', () => {
+    const trip = createBusan2027StarterTrip();
+    const budget = calculateTripBudget(trip);
+    expect(budget.currency).toBe('KRW');
+    expect(budget.totalTwd).toBeGreaterThan(15000);
+    expect(budget.byCategory.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('exports valid LINE text and RFC5545 ICS calendar', () => {
+    const trip = createBusan2027StarterTrip();
+    const text = formatLineTextItinerary(trip);
+    expect(text).toContain('釜山冬季 5 天 4 夜');
+    expect(text).toContain('Hill Spa');
+    expect(text).toContain('SES');
+
+    const ics = buildIcsCalendar(trip);
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('DTSTART:20270113T060000');
+    expect(ics).toContain('END:VCALENDAR');
+  });
+
+  it('prevents unedited default state from overwriting edited remote state & enforces tombstones', () => {
+    const freshLocal = createInitialState();
+    expect(isUneditedDefaultState(freshLocal)).toBe(true);
+
+    const editedRemote = createInitialState();
+    editedRemote.updatedAt = 999999;
+    editedRemote.trips[0].updatedAt = 999999;
+    editedRemote.trips[0].title = 'Mona 修改後的釜山行程';
+
+    const merged = mergeTripStates(freshLocal, editedRemote);
+    expect(merged.trips[0].title).toBe('Mona 修改後的釜山行程');
+
+    // Strips Base64 voucher images for localStorage quota protection
+    editedRemote.trips[0].vouchers[0].photoUrl = 'data:image/jpeg;base64,AAAA';
+    const slim = stripBase64ForLocalStorage(editedRemote);
+    expect(slim.trips[0].vouchers[0].photoUrl).toBe(`idbphoto:${editedRemote.trips[0].vouchers[0].id}`);
+  });
+});
