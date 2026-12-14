@@ -629,7 +629,14 @@ export async function fetchSharedTrip(shareKey: string): Promise<TripPlan | null
   }
 }
 
-export function buildShortShareUrl(shareKey: string, readOnly: boolean): string {
+export function buildShortShareUrl(
+  shareKey: string,
+  readOnly: boolean,
+  agendaView = false
+): string {
   const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}?s=${encodeURIComponent(shareKey)}${readOnly ? '&ro=1' : ''}`;
+  const params = new URLSearchParams({ s: shareKey });
+  if (readOnly) params.set('ro', '1');
+  if (agendaView) params.set('v', '3');
+  return `${base}?${params.toString()}`;
 }

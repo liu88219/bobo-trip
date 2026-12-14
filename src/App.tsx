@@ -43,6 +43,7 @@ import {
 } from './services/cloudSync';
 import { deriveVaultIdentity } from './services/cryptoVault';
 import { TimelineList } from './components/TimelineList';
+import { AgendaDrawerView } from './components/AgendaDrawerView';
 import { TripMapView } from './components/TripMapView';
 import { SpotModal } from './components/SpotModal';
 import { TicketsTab } from './components/TicketsTab';
@@ -75,6 +76,7 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'pending'>('idle');
   const [sharedKey, setSharedKey] = useState<string>('');
   const [isReadOnlyShare, setIsReadOnlyShare] = useState(false);
+  const [viewMode, setViewMode] = useState<'timeline' | 'agenda'>('timeline');
 
   // Modals & toast
   const [spotModal, setSpotModal] = useState<{ open: boolean; editing: SpotItem | null }>({
@@ -217,6 +219,8 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const urlShare = params.get('s') || '';
       const urlRo = params.get('ro') === '1';
+      const urlView = params.get('v') === '3' ? 'agenda' : 'timeline';
+      if (alive && urlView === 'agenda') setViewMode('agenda');
 
       if (urlShare) {
         setSharedKey(urlShare);
@@ -573,27 +577,65 @@ export default function App() {
       {/* Main Content Container */}
       <main className="max-w-2xl mx-auto px-3.5 pt-3.5 space-y-3.5">
         {isReadOnlyShare && (
-          <div className="doodle-card p-3 bg-[#F2CA62]/25 border-[#E6BC52] flex items-center justify-between gap-2 text-xs font-semibold">
+          <div className="doodle-card p-3 bg-[#F2CA62]/25 border-[#E6BC52] flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
             <div className="flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 text-[#8B5E00] shrink-0" />
-              <span>目前為唯讀檢視模式（無法修改）</span>
+              <span>
+                {viewMode === 'agenda'
+                  ? '旅伴專屬「③ 極速總覽清單」（點任一列看詳情）'
+                  : '目前為唯讀檢視模式（無法修改）'}
+              </span>
             </div>
-            <button
-              onClick={() => {
-                setIsReadOnlyShare(false);
-                setSharedKey('');
-                window.history.replaceState({}, '', window.location.pathname);
-                showToast('✅ 已複製為妳自己的可編輯版本！');
-              }}
-              className="px-2.5 py-1 rounded-full bg-[#2D251E] text-[#FAF8F3] shrink-0"
-            >
-              另存我的版本
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() =>
+                  setViewMode((v) => (v === 'agenda' ? 'timeline' : 'agenda'))
+                }
+                className="px-2.5 py-1 rounded-full bg-[#FAF8F3] border border-[#DDD7C9] text-[#2D251E]"
+              >
+                {viewMode === 'agenda' ? '切①時間軸' : '切③清單'}
+              </button>
+              <button
+                onClick={() => {
+                  setIsReadOnlyShare(false);
+                  setSharedKey('');
+                  setViewMode('timeline');
+                  window.history.replaceState({}, '', window.location.pathname);
+                  showToast('✅ 已複製為妳自己的可編輯版本！');
+                }}
+                className="px-2.5 py-1 rounded-full bg-[#2D251E] text-[#FAF8F3]"
+              >
+                另存我的版本
+              </button>
+            </div>
           </div>
         )}
 
-        {/* TAB 1: STYLE 1 CLEAN LEFT TIMELINE WITH DRAG-TO-REORDER */}
-        {tab === 'itinerary' && (
+        {/* TAB 1: STYLE 1 CLEAN LEFT TIMELINE OR STYLE 3 COMPANION AGENDA */}
+        {tab === 'itinerary' && viewMode === 'agenda' && (
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-bold text-[#7A6E61]">
+                👀 旅伴「③ 極速清單」總覽檢視
+              </span>
+              {!isReadOnlyShare && (
+                <button
+                  onClick={() => setViewMode('timeline')}
+                  className="px-3 py-1 rounded-full bg-[#2D251E] text-[#FAF8F3] text-xs font-semibold"
+                >
+                  ← 切回 ① 時間軸編輯
+                </button>
+              )}
+            </div>
+            <AgendaDrawerView
+              trip={activeTrip}
+              activeDayId={activeDay?.id || ''}
+              onSelectDay={setActiveDayId}
+            />
+          </div>
+        )}
+
+        {tab === 'itinerary' && viewMode === 'timeline' && (
           <div className="space-y-3.5">
             {/* Compact Dinotaeng Travel Hero Banner */}
             <div className="rounded-[1.4rem] overflow-hidden border border-[#DDD7C9] bg-[#DBD7CA] relative shadow-sm">
@@ -726,13 +768,22 @@ export default function App() {
                   </div>
 
                   {scheduledSpots.length > 0 && (
-                    <button
-                      onClick={handleToggleAllExpand}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1EEE7] border border-[#E5DFD2] text-xs font-medium text-[#6B5E51] shrink-0"
-                    >
-                      <ChevronsUpDown className="w-3 h-3" />
-                      {allExpanded ? '全部收合' : '全部展開'}
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => setViewMode('agenda')}
+                        className="px-2.5 py-1 rounded-full bg-[#F1EEE7] border border-[#E5DFD2] text-xs font-medium text-[#6B5E51]"
+                        title="切換為 ③ 極速清單模式預覽"
+                      >
+                        ③清單
+                      </button>
+                      <button
+                        onClick={handleToggleAllExpand}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1EEE7] border border-[#E5DFD2] text-xs font-medium text-[#6B5E51]"
+                      >
+                        <ChevronsUpDown className="w-3 h-3" />
+                        {allExpanded ? '收合' : '展開'}
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -766,6 +817,7 @@ export default function App() {
                 }))
               }
               onEditSpot={(spot) => setSpotModal({ open: true, editing: spot })}
+              onDeleteSpot={handleDeleteSpot}
               onMoveSpot={handleReorderSpot}
             />
           </div>
@@ -865,6 +917,7 @@ export default function App() {
       {shareOpen && (
         <ShareModal
           trip={activeTrip}
+          activeDayId={activeDay?.id || ''}
           state={state}
           activeShareKey={sharedKey}
           onShareKeyCreated={(k) => setSharedKey(k)}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, MapPin, Search, Trash2 } from 'lucide-react';
+import { X, MapPin, Search, Trash2, Link2 } from 'lucide-react';
 import { SpotCategory, SpotItem, SpotTag, TripDay } from '../types/trip';
 import { geocodePlaceNominatim, parseCoordsFromUrl } from '../utils/tripUtils';
 
@@ -56,7 +56,7 @@ export const SpotModal: React.FC<SpotModalProps> = ({
       setGeoMsg(`✅ 已擷取座標：${parsed.lat}, ${parsed.lng}`);
       if (!link && mapInput.startsWith('http')) setLink(mapInput.trim());
     } else {
-      setGeoMsg('⚠️ 找不到 @緯度,經度，可改點「免費搜尋定位」');
+      setGeoMsg('⚠️ 找不到 @緯度,經度，可改點「搜尋地址定位」');
     }
   };
 
@@ -76,7 +76,7 @@ export const SpotModal: React.FC<SpotModalProps> = ({
       if (!address) setAddress(res.displayName);
       setGeoMsg(`✅ 定位成功：${res.lat}, ${res.lng}`);
     } else {
-      setGeoMsg('查無結果，可改貼 Google Maps 網址或英文／韓文店名再試');
+      setGeoMsg('查無結果，可改貼 Google Maps 網址或韓文／英文店名再試');
     }
   };
 
@@ -86,7 +86,9 @@ export const SpotModal: React.FC<SpotModalProps> = ({
     const latNum = lat.trim() ? parseFloat(lat) : undefined;
     const lngNum = lng.trim() ? parseFloat(lng) : undefined;
     const spot: SpotItem = {
-      id: initial?.id || `spot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      id:
+        initial?.id ||
+        `spot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
       title: title.trim(),
       localName: localName.trim() || undefined,
       category,
@@ -107,13 +109,14 @@ export const SpotModal: React.FC<SpotModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#2D251E]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-50 bg-[#2D251E]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
       <form
         onSubmit={handleSubmit}
-        className="sheet-enter w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-[#FAF8F3] rounded-t-[1.75rem] sm:rounded-[1.75rem] border border-[#DDD7C9] p-5 space-y-3.5 shadow-2xl"
+        className="sheet-enter w-full sm:max-w-lg max-h-[90dvh] flex flex-col bg-[#FAF8F3] rounded-t-[1.75rem] sm:rounded-[1.75rem] border border-[#DDD7C9] shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-[#2D251E]">
+        {/* Sticky Header */}
+        <div className="px-5 py-4 border-b border-[#EFECE4] flex items-center justify-between shrink-0 bg-[#FAF8F3]">
+          <h2 className="text-base font-bold text-[#2D251E]">
             {initial ? '✏️ 編輯行程點' : '✨ 新增行程點'}
           </h2>
           <button
@@ -125,34 +128,28 @@ export const SpotModal: React.FC<SpotModalProps> = ({
           </button>
         </div>
 
-        <div className="space-y-3">
-          <div>
+        {/* Scrollable Body (strictly overflow-x-hidden + min-w-0 to prevent mobile overflow) */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-4">
+          {/* Spot Name */}
+          <div className="min-w-0">
             <label className="label-cream">景點／餐廳名稱 *</label>
             <input
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="例：海雲台 Hill Spa 汗蒸幕"
-              className="input-cream"
+              className="input-cream min-w-0"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="label-cream">當地名稱（韓文／日文，給 Naver / 司機用）</label>
-              <input
-                value={localName}
-                onChange={(e) => setLocalName(e.target.value)}
-                placeholder="例：힐스파"
-                className="input-cream"
-              />
-            </div>
-            <div>
+          {/* Day & Local Name */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label className="label-cream">安排在哪一天</label>
               <select
                 value={targetDayId}
                 onChange={(e) => setTargetDayId(e.target.value)}
-                className="input-cream"
+                className="input-cream min-w-0"
               >
                 {days.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -161,8 +158,18 @@ export const SpotModal: React.FC<SpotModalProps> = ({
                 ))}
               </select>
             </div>
+            <div className="min-w-0">
+              <label className="label-cream">當地名稱（韓文／日文，給 Naver 用）</label>
+              <input
+                value={localName}
+                onChange={(e) => setLocalName(e.target.value)}
+                placeholder="例：힐스파"
+                className="input-cream min-w-0"
+              />
+            </div>
           </div>
 
+          {/* Category */}
           <div>
             <label className="label-cream">分類</label>
             <div className="flex flex-wrap gap-1.5">
@@ -171,10 +178,10 @@ export const SpotModal: React.FC<SpotModalProps> = ({
                   type="button"
                   key={c}
                   onClick={() => setCategory(c)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                     category === c
                       ? 'bg-[#2D251E] text-[#FAF8F3] border-[#2D251E]'
-                      : 'bg-[#EFECE4] text-[#5C5044] border-[#DDD7C9]'
+                      : 'bg-[#F1EEE7] text-[#5C5044] border-[#DDD7C9]'
                   }`}
                 >
                   {c}
@@ -183,51 +190,69 @@ export const SpotModal: React.FC<SpotModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="label-cream">固定時間（可留空）</label>
+          {/* Time & Durations — Clean 2-row responsive grid that never breaks on iPhone! */}
+          <div className="doodle-card-soft p-3.5 space-y-3">
+            <div className="min-w-0">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[12.5px] font-semibold text-[#7A6E61]">
+                  固定開始時間（留空則自動順延推算）
+                </label>
+                {fixedTime && (
+                  <button
+                    type="button"
+                    onClick={() => setFixedTime('')}
+                    className="text-xs font-semibold text-[#C48E63] underline"
+                  >
+                    清除改自動
+                  </button>
+                )}
+              </div>
               <input
                 type="time"
                 value={fixedTime}
                 onChange={(e) => setFixedTime(e.target.value)}
-                className="input-cream px-2.5"
+                className="input-cream min-w-0 appearance-none"
               />
             </div>
-            <div>
-              <label className="label-cream">停留（分鐘）</label>
-              <input
-                type="number"
-                min={5}
-                step={5}
-                value={durationMins}
-                onChange={(e) => setDurationMins(e.target.value)}
-                className="input-cream"
-              />
-            </div>
-            <div>
-              <label className="label-cream">移動下站（分）</label>
-              <input
-                type="number"
-                min={0}
-                step={5}
-                value={travelMinsAfter}
-                onChange={(e) => setTravelMinsAfter(e.target.value)}
-                className="input-cream"
-              />
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <label className="label-cream">預計停留（分鐘）</label>
+                <input
+                  type="number"
+                  min={5}
+                  step={5}
+                  value={durationMins}
+                  onChange={(e) => setDurationMins(e.target.value)}
+                  className="input-cream min-w-0"
+                />
+              </div>
+              <div className="min-w-0">
+                <label className="label-cream">移動下站（分鐘）</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={5}
+                  value={travelMinsAfter}
+                  onChange={(e) => setTravelMinsAfter(e.target.value)}
+                  className="input-cream min-w-0"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
+          {/* Transport & Cost */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label className="label-cream">交通方式／地鐵出口</label>
               <input
                 value={transport}
                 onChange={(e) => setTransport(e.target.value)}
                 placeholder="例：2號線中洞站 7號出口"
-                className="input-cream"
+                className="input-cream min-w-0"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="label-cream">預估每人花費（{currencySymbol}）</label>
               <input
                 type="number"
@@ -235,11 +260,12 @@ export const SpotModal: React.FC<SpotModalProps> = ({
                 value={cost}
                 onChange={(e) => setCost(e.target.value)}
                 placeholder="0"
-                className="input-cream"
+                className="input-cream min-w-0"
               />
             </div>
           </div>
 
+          {/* Tags */}
           <div>
             <label className="label-cream">標籤</label>
             <div className="flex flex-wrap gap-1.5">
@@ -248,10 +274,10 @@ export const SpotModal: React.FC<SpotModalProps> = ({
                   type="button"
                   key={t}
                   onClick={() => toggleTag(t)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-bold border ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                     tags.includes(t)
                       ? 'bg-[#F2CA62] text-[#3F2E0C] border-[#E6BC52]'
-                      : 'bg-[#EFECE4] text-[#5C5044] border-[#DDD7C9]'
+                      : 'bg-[#F1EEE7] text-[#5C5044] border-[#DDD7C9]'
                   }`}
                 >
                   {t}
@@ -260,86 +286,91 @@ export const SpotModal: React.FC<SpotModalProps> = ({
             </div>
           </div>
 
-          {/* Location & Coordinates helper */}
-          <div className="doodle-card-soft p-3 space-y-2">
-            <div className="text-xs font-extrabold text-[#2D251E] flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-[#C48E63]" /> 地圖定位（選填，填了就會出現在奶油地圖！）
+          {/* Location & Coordinates helper — Zero horizontal overflow! */}
+          <div className="doodle-card-soft p-3.5 space-y-2.5">
+            <div className="text-xs font-bold text-[#2D251E] flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#C48E63] shrink-0" />
+              <span>地圖定位（選填，填了會顯示在奶油地圖上）</span>
             </div>
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="地址（例：부산 해운대구 달맞이길117번길 11）"
-              className="input-cream py-2 text-xs"
+              className="input-cream py-2 text-xs min-w-0"
             />
-            <div className="flex gap-1.5">
-              <input
-                value={mapInput}
-                onChange={(e) => setMapInput(e.target.value)}
-                placeholder="貼 Google Maps 網址自動抓座標…"
-                className="input-cream py-2 text-xs flex-1"
-              />
+            <input
+              value={mapInput}
+              onChange={(e) => setMapInput(e.target.value)}
+              placeholder="貼上 Google Maps 網址，再按下方「擷取座標」…"
+              className="input-cream py-2 text-xs min-w-0"
+            />
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleParseMapUrl}
-                className="px-3 rounded-xl bg-[#2D251E] text-[#FAF8F3] text-xs font-bold shrink-0"
+                className="py-2 px-3 rounded-xl bg-[#2D251E] text-[#FAF8F3] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
               >
-                抓座標
+                <Link2 className="w-3.5 h-3.5 shrink-0" />
+                擷取網址座標
               </button>
               <button
                 type="button"
                 disabled={geoLoading}
                 onClick={handleGeocode}
-                className="px-3 rounded-xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold shrink-0 inline-flex items-center gap-1"
+                className="py-2 px-3 rounded-xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold inline-flex items-center justify-center gap-1.5"
               >
-                <Search className="w-3.5 h-3.5" />
-                定位
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                {geoLoading ? '搜尋中…' : '搜尋地址定位'}
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={lat}
                 onChange={(e) => setLat(e.target.value)}
-                placeholder="緯度 lat (例 35.1585)"
-                className="input-cream py-1.5 text-xs"
+                placeholder="緯度 (例 35.1585)"
+                className="input-cream py-2 text-xs min-w-0"
               />
               <input
                 value={lng}
                 onChange={(e) => setLng(e.target.value)}
-                placeholder="經度 lng (例 129.1753)"
-                className="input-cream py-1.5 text-xs"
+                placeholder="經度 (例 129.1753)"
+                className="input-cream py-2 text-xs min-w-0"
               />
             </div>
-            {geoMsg && <div className="text-xs font-bold text-[#5C5044]">{geoMsg}</div>}
+            {geoMsg && <div className="text-xs font-semibold text-[#5C5044]">{geoMsg}</div>}
           </div>
 
-          <div>
-            <label className="label-cream">備註／必吃必拍／預約提醒</label>
+          {/* Note */}
+          <div className="min-w-0">
+            <label className="label-cream">攻略備註／預約提醒</label>
             <textarea
-              rows={2}
+              rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="營業時間、預約代號、注意事項…"
-              className="input-cream"
+              placeholder="營業時間、預約代號、必點必拍注意事項…"
+              className="input-cream min-w-0"
             />
           </div>
 
-          <div>
+          {/* Link */}
+          <div className="min-w-0">
             <label className="label-cream">參考連結（IG / 預約頁 / 官網，選填）</label>
             <input
               value={link}
               onChange={(e) => setLink(e.target.value)}
               placeholder="https://..."
-              className="input-cream"
+              className="input-cream min-w-0"
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-2">
+        {/* Sticky Footer */}
+        <div className="px-5 py-3.5 border-t border-[#EFECE4] bg-[#FAF8F3] flex items-center justify-between gap-2 shrink-0 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
           {initial && onDelete ? (
             <button
               type="button"
               onClick={() => onDelete(initial.id)}
-              className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-2xl bg-[#C83D33]/12 text-[#C83D33] text-xs font-extrabold"
+              className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-2xl bg-[#C83D33]/12 text-[#C83D33] text-xs font-bold shrink-0"
             >
               <Trash2 className="w-4 h-4" />
               刪除
@@ -351,13 +382,13 @@ export const SpotModal: React.FC<SpotModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-2xl bg-[#EFECE4] text-[#5C5044] text-xs font-extrabold"
+              className="px-4 py-2.5 rounded-2xl bg-[#EFECE4] text-[#5C5044] text-xs font-bold"
             >
               取消
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-extrabold doodle-btn"
+              className="px-5 py-2.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-bold doodle-btn"
             >
               {initial ? '儲存變更' : '加入行程'}
             </button>

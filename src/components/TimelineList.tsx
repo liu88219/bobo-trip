@@ -7,6 +7,7 @@ import {
   ExternalLink,
   GripVertical,
   Navigation,
+  Trash2,
 } from 'lucide-react';
 import {
   CATEGORY_STYLE,
@@ -29,6 +30,7 @@ interface TimelineListProps {
   onToggleExpand: (spotId: string) => void;
   onToggleDone: (spotId: string) => void;
   onEditSpot: (spot: SpotItem) => void;
+  onDeleteSpot: (spotId: string) => void;
   onMoveSpot: (fromIndex: number, toIndex: number) => void;
 }
 
@@ -63,10 +65,12 @@ export const TimelineList: React.FC<TimelineListProps> = ({
   onToggleExpand,
   onToggleDone,
   onEditSpot,
+  onDeleteSpot,
   onMoveSpot,
 }) => {
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const dragSnapRef = useRef<DragSnapshot | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [dragState, setDragState] = useState<{
     fromIndex: number;
@@ -82,6 +86,7 @@ export const TimelineList: React.FC<TimelineListProps> = ({
     if (!canDrag || readOnly) return;
     e.preventDefault();
     e.stopPropagation();
+    setConfirmDeleteId(null);
 
     const rowMids: number[] = [];
     let dragHeight = 84;
@@ -93,7 +98,7 @@ export const TimelineList: React.FC<TimelineListProps> = ({
         const rect = el.getBoundingClientRect();
         rowMids.push(rect.top + rect.height / 2);
         if (i === idx) {
-          dragHeight = rect.height + 12; // include row gap
+          dragHeight = rect.height + 12;
           origMidY = rect.top + rect.height / 2;
         }
       } else {
@@ -112,7 +117,7 @@ export const TimelineList: React.FC<TimelineListProps> = ({
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore unsupported capture
+      // Ignore
     }
 
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -184,7 +189,7 @@ export const TimelineList: React.FC<TimelineListProps> = ({
           這一天還沒有符合條件的行程點
         </div>
         <div className="text-xs text-[#7A6E61]">
-          點上方「＋ 新增景點」加入想去的美食、咖啡廳或景點！
+          點上方「＋ 新增」加入想去的美食、咖啡廳或景點！
         </div>
       </div>
     );
@@ -195,6 +200,7 @@ export const TimelineList: React.FC<TimelineListProps> = ({
       {spots.map((spot, idx) => {
         const cat = CATEGORY_STYLE[spot.category];
         const isExpanded = !!expandedIds[spot.id];
+        const isConfirmingDel = confirmDeleteId === spot.id;
         const primaryBadge = getPrimaryBadge(spot.tags);
 
         const isDragging = dragState?.fromIndex === idx;
@@ -265,12 +271,14 @@ export const TimelineList: React.FC<TimelineListProps> = ({
               className={`flex-1 min-w-0 bg-[#FAF8F3] rounded-2xl border transition-all ${
                 isDragging
                   ? 'border-[#C48E63] ring-2 ring-[#C48E63]/35 shadow-2xl'
-                  : isExpanded
-                    ? 'border-[#C48E63]/80 shadow-md'
-                    : 'border-[#DDD7C9] shadow-[0_4px_14px_-8px_rgba(45,37,30,0.12)]'
+                  : isConfirmingDel
+                    ? 'border-[#C83D33]/70 ring-1 ring-[#C83D33]/25'
+                    : isExpanded
+                      ? 'border-[#C48E63]/80 shadow-md'
+                      : 'border-[#DDD7C9] shadow-[0_4px_14px_-8px_rgba(45,37,30,0.12)]'
               } ${spot.done && !isExpanded ? 'opacity-70' : ''}`}
             >
-              {/* Compact Header Row (Always clean & scannable) */}
+              {/* Compact Header Row */}
               <div className="flex items-start gap-1.5 px-3 py-3 sm:px-4 sm:py-3.5">
                 {canDrag && !readOnly && (
                   <button
@@ -289,7 +297,10 @@ export const TimelineList: React.FC<TimelineListProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onToggleExpand(spot.id)}
+                  onClick={() => {
+                    setConfirmDeleteId(null);
+                    onToggleExpand(spot.id);
+                  }}
                   className="flex-1 min-w-0 text-left space-y-1"
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -300,20 +311,13 @@ export const TimelineList: React.FC<TimelineListProps> = ({
                     >
                       {spot.title}
                     </h3>
-                    <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
-                      {primaryBadge && (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${primaryBadge.cls}`}
-                        >
-                          {primaryBadge.label}
-                        </span>
-                      )}
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-[#9A8E80]" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-[#9A8E80]" />
-                      )}
-                    </div>
+                    {primaryBadge && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 mt-0.5 ${primaryBadge.cls}`}
+                      >
+                        {primaryBadge.label}
+                      </span>
+                    )}
                   </div>
 
                   {/* Single calm subtitle line */}
@@ -334,12 +338,77 @@ export const TimelineList: React.FC<TimelineListProps> = ({
                     ) : null}
                   </div>
                 </button>
+
+                {/* Direct quick delete + expand chevron right on the card */}
+                <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteId((prev) => (prev === spot.id ? null : spot.id));
+                      }}
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                        isConfirmingDel
+                          ? 'bg-[#C83D33]/15 text-[#C83D33]'
+                          : 'text-[#B2A799] hover:text-[#C83D33] hover:bg-[#C83D33]/10'
+                      }`}
+                      title="刪除此行程"
+                      aria-label="刪除此行程"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      onToggleExpand(spot.id);
+                    }}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9A8E80] hover:bg-[#EFECE4]"
+                    aria-label={isExpanded ? '收合' : '展開'}
+                  >
+                    {isExpanded ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
 
-              {/* Expanded Details (Only shown when tapped) */}
-              {isExpanded && (
+              {/* Inline 1-tap safe delete confirmation bar */}
+              {isConfirmingDel && !readOnly && (
+                <div className="px-4 py-2.5 bg-[#C83D33]/8 border-t border-[#C83D33]/20 flex items-center justify-between gap-2 rounded-b-2xl text-xs">
+                  <span className="font-semibold text-[#9B2921]">
+                    確定刪除「{spot.title.slice(0, 14)}
+                    {spot.title.length > 14 ? '…' : ''}」？
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2.5 py-1 rounded-lg bg-[#FAF8F3] border border-[#DDD7C9] text-[#5C5044] font-semibold"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        onDeleteSpot(spot.id);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-[#C83D33] text-white font-bold"
+                    >
+                      確定刪除
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Expanded Details */}
+              {isExpanded && !isConfirmingDel && (
                 <div className="px-4 pb-3.5 pt-2.5 border-t border-[#EFECE4] space-y-3">
-                  {/* Metadata chips */}
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#6B5E51]">
                     {!isBackupDay && (
                       <span className="px-2.5 py-0.5 rounded-full bg-[#F5F0E4] text-[#8E653D] font-semibold tabular-nums">
@@ -355,14 +424,12 @@ export const TimelineList: React.FC<TimelineListProps> = ({
                     )}
                   </div>
 
-                  {/* Readable Note Box */}
                   {spot.note && (
                     <div className="spot-note bg-[#F1EEE7] rounded-xl px-3.5 py-2.5 text-[13.5px] leading-[1.7] text-[#463C32]">
                       {spot.note}
                     </div>
                   )}
 
-                  {/* Full transport & cost detail */}
                   <div className="text-[12.5px] text-[#6B5E51] space-y-1">
                     {spot.transport && <div>🚇 交通：{spot.transport}</div>}
                     {spot.cost ? (
@@ -374,7 +441,6 @@ export const TimelineList: React.FC<TimelineListProps> = ({
                     ) : null}
                   </div>
 
-                  {/* Clean Action Row */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#EFECE4] text-xs font-semibold">
                     <div className="flex items-center gap-1.5">
                       <button
