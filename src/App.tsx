@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   ChevronsUpDown,
   Film,
-  Edit3,
   Bookmark,
 } from 'lucide-react';
 import {
@@ -86,11 +85,6 @@ export default function App() {
   const [isReadOnlyShare, setIsReadOnlyShare] = useState(false);
   const [viewMode, setViewMode] = useState<'timeline' | 'agenda'>('timeline');
   const [itinerarySection, setItinerarySection] = useState<'days' | 'wishlist'>('days');
-
-  // Inline Day Title/Theme Edit state
-  const [editingDayId, setEditingDayId] = useState<string | null>(null);
-  const [editDayLabel, setEditDayLabel] = useState('');
-  const [editDayTheme, setEditDayTheme] = useState('');
 
   // Modals & toast
   const [spotModal, setSpotModal] = useState<{
@@ -888,7 +882,7 @@ export default function App() {
                     const newDay = {
                       id: `day-${Date.now().toString(36)}`,
                       label: `Day ${num}`,
-                      theme: '自由新增日',
+                      theme: '',
                       startTime: '09:30',
                       spots: [],
                     };
@@ -909,137 +903,66 @@ export default function App() {
               )}
             </div>
 
-            {/* Clean Day Summary + Inline Day Rename + Filter + Expand All Bar */}
+            {/* Clean Day Action + Filter Bar (no redundant day theme text) */}
             {activeDay && (
-              <div className="doodle-card px-4 py-3 space-y-2.5">
-                {editingDayId === activeDay.id ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      updateActiveTrip((t) => ({
-                        ...t,
-                        days: t.days.map((d) =>
-                          d.id === activeDay.id
-                            ? {
-                                ...d,
-                                label: editDayLabel.trim() || d.label,
-                                theme: editDayTheme.trim() || d.theme,
-                              }
-                            : d
-                        ),
-                      }));
-                      setEditingDayId(null);
-                      showToast('✅ 已更新當天標題與主題！');
-                    }}
-                    className="space-y-2"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        value={editDayLabel}
-                        onChange={(e) => setEditDayLabel(e.target.value)}
-                        placeholder="標籤（例：Day 1 · 1/13 三）"
-                        className="input-cream py-1.5 text-xs min-w-0"
-                      />
-                      <input
-                        value={editDayTheme}
-                        onChange={(e) => setEditDayTheme(e.target.value)}
-                        placeholder="當天主題（例：海雲台慢活日）"
-                        className="input-cream py-1.5 text-xs min-w-0"
-                      />
-                    </div>
-                    <div className="flex justify-end gap-1.5 text-xs font-bold">
-                      <button
-                        type="button"
-                        onClick={() => setEditingDayId(null)}
-                        className="px-3 py-1 rounded-xl bg-[#EFECE4] text-[#5C5044]"
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="submit"
-                        className="px-3.5 py-1 rounded-xl bg-[#2D251E] text-[#FAF8F3]"
-                      >
-                        儲存
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <div className="text-[15px] font-bold text-[#2D251E] truncate">
-                          {activeDay.theme}
-                        </div>
-                        {!isReadOnlyShare && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingDayId(activeDay.id);
-                              setEditDayLabel(activeDay.label);
-                              setEditDayTheme(activeDay.theme);
-                            }}
-                            className="p-1 rounded-lg text-[#9A8E80] hover:text-[#2D251E] hover:bg-[#EFECE4] shrink-0"
-                            title="修改當天標題與主題"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                      <div className="text-xs text-[#7A6E61] flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
-                        {!activeDay.isBackup && (
-                          <span className="inline-flex items-center gap-1">
-                            <span>出發</span>
-                            {!isReadOnlyShare ? (
-                              <input
-                                type="time"
-                                value={activeDay.startTime}
-                                onChange={(e) =>
-                                  updateActiveTrip((t) => ({
-                                    ...t,
-                                    days: t.days.map((d) =>
-                                      d.id === activeDay.id
-                                        ? { ...d, startTime: e.target.value }
-                                        : d
-                                    ),
-                                  }))
-                                }
-                                className="bg-[#EFECE4] rounded-lg px-2 py-0.5 font-semibold text-[#2D251E] text-xs tabular-nums"
-                              />
-                            ) : (
-                              <span className="font-semibold">{activeDay.startTime}</span>
-                            )}
+              <div className="doodle-card px-3.5 py-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-2">
+                    {!activeDay.isBackup ? (
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7A6E61]">
+                        <span>出發</span>
+                        {!isReadOnlyShare ? (
+                          <input
+                            type="time"
+                            value={activeDay.startTime}
+                            onChange={(e) =>
+                              updateActiveTrip((t) => ({
+                                ...t,
+                                days: t.days.map((d) =>
+                                  d.id === activeDay.id
+                                    ? { ...d, startTime: e.target.value }
+                                    : d
+                                ),
+                              }))
+                            }
+                            className="bg-[#EFECE4] rounded-xl px-2.5 py-1.5 font-bold text-[#2D251E] text-xs tabular-nums"
+                          />
+                        ) : (
+                          <span className="font-bold text-[#2D251E] tabular-nums">
+                            {activeDay.startTime}
                           </span>
                         )}
-                        {!isReadOnlyShare && tagFilter === 'all' && (
-                          <span className="text-[#9A8E80]">· 按住 ⋮⋮ 上下拖曳改順序</span>
-                        )}
-                      </div>
-                    </div>
-                    {!isReadOnlyShare && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          onClick={() => setReelOpen(true)}
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl bg-[#EFECE4] border border-[#DDD7C9] text-[#2D251E] text-xs font-bold doodle-btn"
-                          title="貼 IG Reels / YouTube 網址抽景點"
-                        >
-                          <Film className="w-3.5 h-3.5 text-[#C48E63]" /> Reels
-                        </button>
-                        <button
-                          onClick={() =>
-                            setSpotModal({
-                              open: true,
-                              editing: null,
-                              defaultTargetId: activeDay.id,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold doodle-btn"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> 新增
-                        </button>
-                      </div>
+                      </label>
+                    ) : (
+                      <span className="text-xs font-bold text-[#5C5044]">
+                        ☔ 雨天／彈性備案
+                      </span>
                     )}
                   </div>
-                )}
+                  {!isReadOnlyShare && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => setReelOpen(true)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl bg-[#EFECE4] border border-[#DDD7C9] text-[#2D251E] text-xs font-bold doodle-btn"
+                        title="貼 IG Reels / YouTube 網址抽景點"
+                      >
+                        <Film className="w-3.5 h-3.5 text-[#C48E63]" /> Reels
+                      </button>
+                      <button
+                        onClick={() =>
+                          setSpotModal({
+                            open: true,
+                            editing: null,
+                            defaultTargetId: activeDay.id,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold doodle-btn"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> 新增
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar">

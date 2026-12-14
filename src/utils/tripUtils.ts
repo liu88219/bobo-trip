@@ -146,11 +146,16 @@ export function formatWishlistForAiPlanner(trip: TripPlan): string {
     lines.push(`${idx + 1}. ${s.title}${extra ? `（${extra}）` : ''}`);
   });
   lines.push('');
-  lines.push('目前各天主題參考：');
+  lines.push('目前各天已排行程參考：');
   trip.days
     .filter((d) => !d.isBackup)
     .forEach((d) => {
-      lines.push(`- ${d.label}：${d.theme}（已有 ${d.spots.length} 個點）`);
+      const preview = d.spots.map((s) => s.title).slice(0, 4).join(' → ');
+      lines.push(
+        preview
+          ? `- ${d.label}（${d.spots.length} 站）：${preview}`
+          : `- ${d.label}（尚未排入行程）`
+      );
     });
   lines.push('');
   lines.push('請先列出建議放哪一天、原因與順路時間順序讓我確認！');
@@ -445,7 +450,7 @@ export function formatLineTextItinerary(trip: TripPlan): string {
   }
   for (const day of trip.days) {
     lines.push('');
-    lines.push(`🗓️ ${day.label}｜${day.theme}`);
+    lines.push(`🗓️ ${day.label}`);
     const scheduled = computeDaySchedule(day);
     for (const s of scheduled) {
       const tagStr = s.tags.length > 0 ? ` [${s.tags.join('/')}]` : '';

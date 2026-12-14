@@ -62,10 +62,10 @@ export const AgendaDrawerView: React.FC<AgendaDrawerViewProps> = ({
         ))}
       </div>
 
-      {/* Day Theme Header */}
+      {/* Clean Day Label Header */}
       {activeDay && (
         <div className="px-1 flex items-center justify-between gap-2">
-          <div className="text-[15px] font-bold text-[#2D251E]">{activeDay.theme}</div>
+          <div className="text-[15px] font-bold text-[#2D251E]">{activeDay.label}</div>
           <span className="text-xs font-semibold text-[#8A7E70] shrink-0">
             共 {scheduled.length} 站 · 點擊看詳情
           </span>

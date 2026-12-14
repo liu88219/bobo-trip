@@ -95,7 +95,7 @@ export function createBusan2027StarterTrip(): TripPlan {
       {
         id: 'day-1',
         label: 'Day 1 · 1/13 (三)',
-        theme: '紅眼落地・SES・Hill Spa 補眠',
+        theme: '',
         date: '2027-01-13',
         startTime: '06:00',
         spots: [
@@ -213,7 +213,7 @@ export function createBusan2027StarterTrip(): TripPlan {
       {
         id: 'day-2',
         label: 'Day 2 · 1/14 (四)',
-        theme: '海東龍宮寺・Luge・五星 Spa Land（VBP 啟動！）',
+        theme: '',
         date: '2027-01-14',
         startTime: '09:30',
         spots: [
@@ -300,7 +300,7 @@ export function createBusan2027StarterTrip(): TripPlan {
       {
         id: 'day-3',
         label: 'Day 3 · 1/15 (五)',
-        theme: '西釜山海景：甘川洞・白淺灘・松島纜車・南浦洞',
+        theme: '',
         date: '2027-01-15',
         startTime: '09:30',
         spots: [
@@ -387,7 +387,7 @@ export function createBusan2027StarterTrip(): TripPlan {
       {
         id: 'day-4',
         label: 'Day 4 · 1/16 (六)',
-        theme: 'X the SKY・天空膠囊列車・週六廣安里無人機秀！',
+        theme: '',
         date: '2027-01-16',
         startTime: '09:30',
         spots: [
@@ -490,7 +490,7 @@ export function createBusan2027StarterTrip(): TripPlan {
       {
         id: 'day-5',
         label: 'Day 5 · 1/17 (日)',
-        theme: '田浦奶油咖啡街・西面大採買退稅・22:00 晚班機返台',
+        theme: '',
         date: '2027-01-17',
         startTime: '10:30',
         spots: [
@@ -563,7 +563,7 @@ export function createBusan2027StarterTrip(): TripPlan {
       {
         id: 'day-backup',
         label: '☔ 備案池',
-        theme: '雨天／超冷海風替換景點（隨時搬進任一天！）',
+        theme: '',
         startTime: '10:00',
         isBackup: true,
         spots: [
@@ -683,7 +683,7 @@ export function createBlankTrip(
     return {
       id: `day-${i + 1}-${Date.now().toString(36)}`,
       label: `Day ${i + 1}${labelDate}`,
-      theme: i === 0 ? '抵達與暖身' : i === daysCount - 1 ? '最後採買與返程' : '自由探索',
+      theme: '',
       date: iso || undefined,
       startTime: '09:30',
       spots: [],
@@ -692,7 +692,7 @@ export function createBlankTrip(
   days.push({
     id: `day-backup-${Date.now().toString(36)}`,
     label: '☔ 備案池',
-    theme: '還沒排進哪天／雨天備案',
+    theme: '',
     date: undefined,
     startTime: '10:00',
     isBackup: true,

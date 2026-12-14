@@ -116,7 +116,7 @@ export async function renderStyle3AgendaPoster(
   ctx.fillStyle = '#7A6E61';
   ctx.font = `600 15px ${FONT_STACK}`;
   const subHeader = options.singleDayId && daysToDraw[0]
-    ? `${daysToDraw[0].label} ｜ ${daysToDraw[0].theme}`
+    ? `${daysToDraw[0].label}${trip.destination ? ` ｜ ${trip.destination}` : ''}`
     : `📅 ${trip.startDate} ～ ${trip.endDate} ｜ ${trip.destination}`;
   ctx.fillText(truncateText(ctx, subHeader, CARD_W - 120), PAD + 102, y + 76);
 
@@ -153,9 +153,12 @@ export async function renderStyle3AgendaPoster(
     ctx.font = `700 13.5px ${FONT_STACK}`;
     ctx.fillText(truncateText(ctx, day.label, 132), PAD + 14, y + 24);
 
-    ctx.fillStyle = '#5C5044';
-    ctx.font = `600 14px ${FONT_STACK}`;
-    ctx.fillText(truncateText(ctx, day.theme, CARD_W - 170), PAD + 166, y + 24);
+    const daySub = day.isBackup
+      ? `共 ${day.spots.length} 個備案`
+      : `出發 ${day.startTime} · 共 ${day.spots.length} 站`;
+    ctx.fillStyle = '#7A6E61';
+    ctx.font = `600 13.5px ${FONT_STACK}`;
+    ctx.fillText(truncateText(ctx, daySub, CARD_W - 170), PAD + 166, y + 24);
 
     y += DAY_TITLE_H;
 
