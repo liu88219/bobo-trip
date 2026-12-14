@@ -15,6 +15,10 @@ import {
   mergeTripStates,
   stripBase64ForLocalStorage,
 } from '../services/cloudSync';
+import {
+  extractSimpleTextKeyless,
+  normalizeExtractedSpots,
+} from '../services/reelImporter';
 
 describe('BoboTrip core utilities', () => {
   it('computes day timeline with fixedTime and auto-calculated gaps', () => {
@@ -92,5 +96,39 @@ describe('BoboTrip core utilities', () => {
     expect(reorderList(arr, 3, 1)).toEqual(['a', 'd', 'b', 'c']);
     expect(reorderList(arr, 2, 2)).toEqual(['a', 'b', 'c', 'd']);
     expect(reorderList(arr, -1, 2)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('normalizes AI-extracted Reel spots and parses keyless text lists safely', () => {
+    const spots = normalizeExtractedSpots(
+      [
+        {
+          title: '尾浦家醬蟹',
+          localName: '미포집',
+          category: '美食',
+          durationMins: 75,
+          cost: 28000,
+          tags: ['必去', 'INVALID_TAG'],
+          note: '海雲台必吃醬蟹',
+        },
+        {
+          title: '未知分類測試',
+          category: '不存在分類',
+        },
+      ],
+      'day-backup',
+      'https://www.instagram.com/reel/abc/'
+    );
+    expect(spots).toHaveLength(2);
+    expect(spots[0].tags).toEqual(['必去']);
+    expect(spots[0].targetDayId).toBe('day-backup');
+    expect(spots[1].category).toBe('景點');
+
+    const keyless = extractSimpleTextKeyless(
+      '1. 水邊最高豬肉湯飯：必點豬頸肉\n2. 田浦洞奶油咖啡廳\n#釜山美食',
+      'day-backup'
+    );
+    expect(keyless.spots).toHaveLength(2);
+    expect(keyless.spots[0].category).toBe('美食');
+    expect(keyless.spots[1].category).toBe('咖啡廳');
   });
 });

@@ -12,6 +12,7 @@ import {
   ChevronDown as CaretDown,
   AlertTriangle,
   ChevronsUpDown,
+  Film,
 } from 'lucide-react';
 import {
   BoboTripState,
@@ -34,7 +35,9 @@ import {
   loadSavedPasscode,
   mergeTripStates,
   publishSharedTrip,
+  pullReelConfigFromVault,
   pullVaultFromCloud,
+  pushReelConfigToVault,
   pushVaultToCloud,
   requestPersistentStorage,
   saveLocalState,
@@ -50,6 +53,8 @@ import { TicketsTab } from './components/TicketsTab';
 import { ChecklistTab } from './components/ChecklistTab';
 import { BudgetTab } from './components/BudgetTab';
 import { ShareModal, VaultTripsModal } from './components/SyncShareModals';
+import { ReelImportModal } from './components/ReelImportModal';
+import { loadReelConfig, ReelImporterConfig, saveReelConfig } from './services/reelImporter';
 
 type TabKey = 'itinerary' | 'map' | 'tickets' | 'checklist' | 'budget';
 
@@ -85,6 +90,7 @@ export default function App() {
   });
   const [shareOpen, setShareOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [reelOpen, setReelOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const stateRef = useRef(state);
@@ -174,6 +180,24 @@ export default function App() {
         if (pulled.matchedPasscode !== activePass) {
           setPasscode(pulled.matchedPasscode);
           await savePasscodeLocally(pulled.matchedPasscode);
+        }
+
+        // Also sync encrypted private Reel Importer config if missing locally
+        const localReelCfg = loadReelConfig();
+        if (!localReelCfg.workerUrl || !localReelCfg.apifyToken || !localReelCfg.geminiApiKey) {
+          const remoteCfgJson = await pullReelConfigFromVault(pulled.matchedPasscode);
+          if (remoteCfgJson) {
+            try {
+              const remoteCfg = JSON.parse(remoteCfgJson) as Partial<ReelImporterConfig>;
+              saveReelConfig({
+                workerUrl: localReelCfg.workerUrl || remoteCfg.workerUrl || '',
+                apifyToken: localReelCfg.apifyToken || remoteCfg.apifyToken || '',
+                geminiApiKey: localReelCfg.geminiApiKey || remoteCfg.geminiApiKey || '',
+              });
+            } catch {
+              // Ignore invalid remote config
+            }
+          }
         }
 
         const local = stateRef.current;
@@ -446,6 +470,29 @@ export default function App() {
     }));
     setSpotModal({ open: false, editing: null });
     showToast('🗑️ 已移除該行程點');
+  };
+
+  const handleAddExtractedSpots = (items: Array<{ targetDayId: string; spot: SpotItem }>) => {
+    if (items.length === 0) return;
+    updateActiveTrip((t) => ({
+      ...t,
+      days: t.days.map((d) => {
+        const toAdd = items.filter((it) => it.targetDayId === d.id).map((it) => it.spot);
+        if (toAdd.length === 0) return d;
+        return { ...d, spots: [...d.spots, ...toAdd] };
+      }),
+    }));
+    const uniqueDays = Array.from(new Set(items.map((it) => it.targetDayId)));
+    if (uniqueDays.length === 1) {
+      setActiveDayId(uniqueDays[0]);
+    }
+    showToast(`🎉 已把 ${items.length} 個影片景點加入行程並定位上地圖！`);
+  };
+
+  const handleReelConfigSaved = (cfg: ReelImporterConfig) => {
+    if (passcodeRef.current) {
+      pushReelConfigToVault(JSON.stringify(cfg), passcodeRef.current).catch(() => {});
+    }
   };
 
   const handleOptimizeDay = (dayId: string) => {
@@ -753,12 +800,21 @@ export default function App() {
                     </div>
                   </div>
                   {!isReadOnlyShare && (
-                    <button
-                      onClick={() => setSpotModal({ open: true, editing: null })}
-                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold shrink-0 doodle-btn"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> 新增
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => setReelOpen(true)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl bg-[#EFECE4] border border-[#DDD7C9] text-[#2D251E] text-xs font-bold doodle-btn"
+                        title="貼 IG Reels / YouTube 網址抽景點"
+                      >
+                        <Film className="w-3.5 h-3.5 text-[#C48E63]" /> Reels
+                      </button>
+                      <button
+                        onClick={() => setSpotModal({ open: true, editing: null })}
+                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold doodle-btn"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> 新增
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -922,6 +978,18 @@ export default function App() {
           onClose={() => setSpotModal({ open: false, editing: null })}
           onSave={handleSaveSpot}
           onDelete={spotModal.editing ? handleDeleteSpot : undefined}
+        />
+      )}
+
+      {/* Reels / YouTube AI Import Modal */}
+      {reelOpen && (
+        <ReelImportModal
+          trip={activeTrip}
+          activeDayId={activeDay?.id || ''}
+          onAddSpots={handleAddExtractedSpots}
+          onConfigSaved={handleReelConfigSaved}
+          onClose={() => setReelOpen(false)}
+          onToast={showToast}
         />
       )}
 

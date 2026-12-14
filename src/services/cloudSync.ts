@@ -640,3 +640,31 @@ export function buildShortShareUrl(
   if (agendaView) params.set('v', '3');
   return `${base}?${params.toString()}`;
 }
+
+// ---------- Encrypted Private Reel Importer Config Sync (NEVER inside public share!) ----------
+
+export async function pushReelConfigToVault(
+  configJson: string,
+  passcode: string
+): Promise<boolean> {
+  if (!passcode.trim()) return false;
+  try {
+    const id = await deriveVaultIdentity(passcode);
+    const enc = await encryptVaultPayload(configJson, passcode);
+    return writeKvResilient(`${id.vaultKey}_reelcfg`, enc);
+  } catch {
+    return false;
+  }
+}
+
+export async function pullReelConfigFromVault(passcode: string): Promise<string | null> {
+  if (!passcode.trim()) return null;
+  try {
+    const id = await deriveVaultIdentity(passcode);
+    const raw = await readKvResilient(`${id.vaultKey}_reelcfg`);
+    if (!raw) return null;
+    return decryptVaultPayload(raw, passcode);
+  } catch {
+    return null;
+  }
+}
