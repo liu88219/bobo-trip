@@ -1,4 +1,4 @@
-import { BoboTripState, TripDay, TripPlan } from '../types/trip';
+import { BoboTripState, CURRENCY_META, CurrencyCode, TripDay, TripPlan } from '../types/trip';
 
 export const BUSAN_TRIP_ID = 'busan-2027-winter';
 
@@ -662,7 +662,13 @@ export function createInitialState(): BoboTripState {
   };
 }
 
-export function createBlankTrip(title: string, destination: string, startDate: string, daysCount: number): TripPlan {
+export function createBlankTrip(
+  title: string,
+  destination: string,
+  startDate: string,
+  daysCount: number,
+  currency: CurrencyCode = 'KRW'
+): TripPlan {
   const id = `trip-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const start = new Date(`${startDate}T00:00:00`);
   const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
@@ -700,8 +706,8 @@ export function createBlankTrip(title: string, destination: string, startDate: s
     destination: destination.trim() || '自由行',
     startDate,
     endDate: endIso,
-    currency: 'JPY',
-    exchangeRateToTwd: 0.215,
+    currency,
+    exchangeRateToTwd: CURRENCY_META[currency].defaultToTwd,
     splitMatesUrl: '',
     flightBudgetTwd: 0,
     passBudgetTwd: 0,

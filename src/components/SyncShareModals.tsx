@@ -15,7 +15,7 @@ import {
   Share2,
   Image as ImageIcon,
 } from 'lucide-react';
-import { BoboTripState, TripPlan } from '../types/trip';
+import { BoboTripState, CURRENCY_META, CurrencyCode, TripPlan } from '../types/trip';
 import {
   buildShortShareUrl,
   loadLocalSnapshots,
@@ -407,7 +407,13 @@ interface VaultTripsModalProps {
   onConnectPasscode: (pass: string) => Promise<void>;
   onDisconnectPasscode: () => void;
   onSelectTrip: (tripId: string) => void;
-  onCreateTrip: (title: string, dest: string, startDate: string, days: number) => void;
+  onCreateTrip: (
+    title: string,
+    dest: string,
+    startDate: string,
+    days: number,
+    currency: CurrencyCode
+  ) => void;
   onDeleteTrip: (tripId: string) => void;
   onRestoreSnapshot: (stateJson: string) => void;
   onClose: () => void;
@@ -431,11 +437,19 @@ export const VaultTripsModal: React.FC<VaultTripsModalProps> = ({
   const [connecting, setConnecting] = useState(false);
   const [snapshots, setSnapshots] = useState<LocalHistorySnapshot[]>([]);
   const [showSnapshots, setShowSnapshots] = useState(false);
+  const [modalTab, setModalTab] = useState<'trips' | 'sync'>('trips');
+  const [showNewForm, setShowNewForm] = useState(false);
 
+  const defaultStart = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return d.toISOString().slice(0, 10);
+  })();
   const [newTitle, setNewTitle] = useState('');
   const [newDest, setNewDest] = useState('');
-  const [newStart, setNewStart] = useState('2027-04-01');
+  const [newStart, setNewStart] = useState(defaultStart);
   const [newDays, setNewDays] = useState('4');
+  const [newCurrency, setNewCurrency] = useState<CurrencyCode>('KRW');
 
   useEffect(() => {
     loadLocalSnapshots().then(setSnapshots);
@@ -452,227 +466,313 @@ export const VaultTripsModal: React.FC<VaultTripsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#2D251E]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="sheet-enter w-full sm:max-w-lg max-h-[90dvh] flex flex-col bg-[#FAF8F3] rounded-t-[1.75rem] sm:rounded-[1.75rem] border border-[#DDD7C9] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#EFECE4] flex items-center justify-between shrink-0">
-          <div className="text-base font-bold text-[#2D251E]">
-            🧳 旅程切換 ＆ 雲端加密保險箱
+        <div className="px-5 pt-4 pb-3 border-b border-[#EFECE4] space-y-3 shrink-0">
+          <div className="flex items-center justify-between">
+            <div className="text-base font-bold text-[#2D251E]">
+              {modalTab === 'trips' ? '🧳 我的旅程列表' : '☁️ 雲端同步 ＆ 歷史救援'}
+            </div>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-[#EFECE4] flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[#EFECE4] flex items-center justify-center"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#EFECE4] text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setModalTab('trips')}
+              className={`py-2 rounded-xl transition-colors ${
+                modalTab === 'trips'
+                  ? 'bg-[#2D251E] text-[#FAF8F3]'
+                  : 'text-[#5C5044]'
+              }`}
+            >
+              🧳 切換／新增旅程
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalTab('sync')}
+              className={`py-2 rounded-xl transition-colors flex items-center justify-center gap-1 ${
+                modalTab === 'sync'
+                  ? 'bg-[#2D251E] text-[#FAF8F3]'
+                  : 'text-[#5C5044]'
+              }`}
+            >
+              <span>☁️ 雲端同步</span>
+              {fingerprintBadge && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#F2CA62] text-[#3F2E0C] text-[10px]">
+                  已啟用
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-4">
-          {/* Cloud Vault Section */}
-          <div className="doodle-card-soft p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold">
-                <Cloud className="w-4 h-4 text-[#C48E63]" />
-                <span>Safari ↔ iPhone 主畫面 加密雲端同步</span>
-              </div>
-              {fingerprintBadge && (
-                <span className="px-2 py-0.5 rounded-full bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold">
-                  {fingerprintBadge}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-[#5C5044] leading-relaxed">
-              在 Safari 與「加入主畫面」App 輸入同一組自訂通行碼，即自動以 SHA-256＋AES-GCM 加密同步（雙雲端永久備援＋自動偵測首字大小寫）。
-            </p>
-
-            <form onSubmit={handleBind} className="flex gap-1.5">
-              <div className="relative flex-1 min-w-0">
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  value={passInput}
-                  onChange={(e) => setPassInput(e.target.value)}
-                  placeholder="輸入妳的自訂通行碼…"
-                  className="input-cream py-2 pr-9 text-xs min-w-0"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPass((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A7E70]"
-                  aria-label="顯示或隱藏通行碼"
-                >
-                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              <button
-                type="submit"
-                disabled={connecting}
-                className="px-3.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-bold shrink-0"
-              >
-                {connecting ? '對齊中…' : passcode ? '重新同步' : '啟用同步'}
-              </button>
-            </form>
-
-            {passcode && (
-              <div className="flex items-center justify-between text-xs pt-0.5">
-                <span className="font-semibold text-[#5C5044]">
-                  狀態：
-                  {syncStatus === 'synced'
-                    ? '✅ 已與雲端對齊'
-                    : syncStatus === 'syncing'
-                      ? '🔄 同步中…'
-                      : syncStatus === 'pending'
-                        ? '🟠 待同步（已存本機保險箱，恢復連線將自動重試）'
-                        : '準備就緒'}
-                </span>
-                <button
-                  onClick={onDisconnectPasscode}
-                  className="text-[#C83D33] font-semibold underline"
-                >
-                  解除綁定
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Trips switcher */}
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-[#8A7E70]">我的旅程列表</div>
-            {state.trips.map((t) => {
-              const active = t.id === state.activeTripId;
-              return (
-                <div
-                  key={t.id}
-                  className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
-                    active
-                      ? 'bg-[#F2CA62]/30 border-[#E6BC52]'
-                      : 'bg-[#EFECE4] border-[#DDD7C9]'
-                  }`}
-                >
-                  <button
-                    onClick={() => {
-                      onSelectTrip(t.id);
-                      onClose();
-                    }}
-                    className="text-left flex-1 min-w-0"
-                  >
-                    <div className="text-sm font-bold text-[#2D251E] truncate">{t.title}</div>
-                    <div className="text-xs text-[#5C5044]">
-                      {t.startDate} ～ {t.endDate} · {t.days.filter((d) => !d.isBackup).length} 天
-                    </div>
-                  </button>
-                  {state.trips.length > 1 && (
-                    <button
-                      onClick={() => onDeleteTrip(t.id)}
-                      className="p-1.5 rounded-lg text-[#8A7E70] hover:text-[#C83D33]"
-                      title="刪除此旅程"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Create new trip */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!newTitle.trim()) return;
-              onCreateTrip(newTitle, newDest, newStart, parseInt(newDays, 10) || 4);
-              setNewTitle('');
-              setNewDest('');
-              onClose();
-            }}
-            className="doodle-card-soft p-3.5 space-y-2"
-          >
-            <div className="text-xs font-bold text-[#2D251E] flex items-center gap-1">
-              <Plus className="w-3.5 h-3.5 text-[#C48E63]" /> 新增一趟新旅程
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                required
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="旅程名稱（例：東京賞櫻）"
-                className="input-cream py-2 text-xs min-w-0"
-              />
-              <input
-                value={newDest}
-                onChange={(e) => setNewDest(e.target.value)}
-                placeholder="地點（例：日本東京）"
-                className="input-cream py-2 text-xs min-w-0"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                type="date"
-                value={newStart}
-                onChange={(e) => setNewStart(e.target.value)}
-                className="input-cream py-2 text-xs col-span-2 min-w-0"
-              />
-              <input
-                type="number"
-                min={1}
-                max={14}
-                value={newDays}
-                onChange={(e) => setNewDays(e.target.value)}
-                placeholder="天數"
-                className="input-cream py-2 text-xs min-w-0"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#2D251E] text-[#FAF8F3] text-xs font-bold"
-            >
-              建立並切換到這趟旅程
-            </button>
-          </form>
-
-          {/* Local Snapshot Recovery */}
-          <div className="pt-1 border-t border-[#EFECE4]">
-            <button
-              onClick={() => setShowSnapshots((v) => !v)}
-              className="w-full py-2.5 rounded-xl bg-[#EFECE4] border border-[#DDD7C9] text-xs font-bold text-[#5C5044] flex items-center justify-center gap-1.5"
-            >
-              <History className="w-3.5 h-3.5 text-[#C48E63]" />
-              🛟 本機歷史快照救援（{snapshots.length} 份）
-            </button>
-            {showSnapshots && (
-              <div className="mt-2 space-y-1.5">
-                {snapshots.length === 0 ? (
-                  <div className="text-xs text-center text-[#8A7E70] py-2">
-                    尚未產生異動快照（每次編輯會自動保留最近 6 份）
-                  </div>
-                ) : (
-                  snapshots.map((sn) => (
+          {modalTab === 'trips' && (
+            <>
+              <div className="space-y-2.5">
+                {state.trips.map((t) => {
+                  const active = t.id === state.activeTripId;
+                  return (
                     <div
-                      key={sn.id}
-                      className="doodle-card-soft px-3 py-2 flex items-center justify-between text-xs"
+                      key={t.id}
+                      className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
+                        active
+                          ? 'bg-[#F2CA62]/30 border-[#E6BC52]'
+                          : 'bg-[#F1EEE7] border-[#DDD7C9]'
+                      }`}
                     >
-                      <div>
-                        <div className="font-semibold text-[#2D251E]">
-                          {new Date(sn.savedAt).toLocaleString('zh-TW')}
-                        </div>
-                        <div className="text-[#8A7E70]">
-                          {sn.tripCount} 趟旅程 · 共 {sn.spotCount} 個景點
-                        </div>
-                      </div>
                       <button
                         onClick={() => {
-                          onRestoreSnapshot(sn.stateJson);
+                          onSelectTrip(t.id);
                           onClose();
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-[#F2CA62] text-[#3F2E0C] font-bold"
+                        className="text-left flex-1 min-w-0"
                       >
-                        還原
+                        <div className="text-[14.5px] font-bold text-[#2D251E] truncate">
+                          {t.title}
+                        </div>
+                        <div className="text-xs text-[#6B5E51] mt-0.5 tabular-nums">
+                          {t.startDate} ～ {t.endDate} · {t.days.filter((d) => !d.isBackup).length} 天 ·{' '}
+                          {t.currency}
+                        </div>
                       </button>
+                      {state.trips.length > 1 && (
+                        <button
+                          onClick={() => onDeleteTrip(t.id)}
+                          className="p-1.5 rounded-lg text-[#8A7E70] hover:text-[#C83D33]"
+                          title="刪除此旅程"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
-                  ))
+                  );
+                })}
+              </div>
+
+              {!showNewForm ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNewForm(true)}
+                  className="w-full py-3 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold flex items-center justify-center gap-1.5 doodle-btn"
+                >
+                  <Plus className="w-4 h-4" /> 建立一趟全新旅程
+                </button>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newTitle.trim()) return;
+                    onCreateTrip(
+                      newTitle,
+                      newDest,
+                      newStart,
+                      parseInt(newDays, 10) || 4,
+                      newCurrency
+                    );
+                    setNewTitle('');
+                    setNewDest('');
+                    setShowNewForm(false);
+                    onClose();
+                  }}
+                  className="doodle-card-soft p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#2D251E]">✨ 新旅程資訊</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewForm(false)}
+                      className="text-xs text-[#8A7E70]"
+                    >
+                      收合
+                    </button>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="label-cream">旅程名稱 *</label>
+                    <input
+                      required
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      placeholder="例：首爾五日遊 / 東京賞櫻"
+                      className="input-cream py-2 text-xs min-w-0"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="min-w-0">
+                      <label className="label-cream">目的地</label>
+                      <input
+                        value={newDest}
+                        onChange={(e) => setNewDest(e.target.value)}
+                        placeholder="例：韓國首爾"
+                        className="input-cream py-2 text-xs min-w-0"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="label-cream">當地幣別</label>
+                      <select
+                        value={newCurrency}
+                        onChange={(e) => setNewCurrency(e.target.value as CurrencyCode)}
+                        className="input-cream py-2 text-xs min-w-0"
+                      >
+                        {(Object.keys(CURRENCY_META) as CurrencyCode[]).map((c) => (
+                          <option key={c} value={c}>
+                            {CURRENCY_META[c].name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="min-w-0">
+                      <label className="label-cream">出發日期</label>
+                      <input
+                        type="date"
+                        value={newStart}
+                        onChange={(e) => setNewStart(e.target.value)}
+                        className="input-cream py-2 text-xs min-w-0 appearance-none"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="label-cream">天數</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={14}
+                        value={newDays}
+                        onChange={(e) => setNewDays(e.target.value)}
+                        className="input-cream py-2 text-xs min-w-0"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-bold doodle-btn"
+                  >
+                    建立並切換
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+
+          {modalTab === 'sync' && (
+            <>
+              <div className="doodle-card-soft p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <Cloud className="w-4 h-4 text-[#C48E63]" />
+                    <span>Safari ↔ iPhone 主畫面 加密同步</span>
+                  </div>
+                  {fingerprintBadge && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold">
+                      {fingerprintBadge}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#5C5044] leading-relaxed">
+                  在 Safari 與「加入主畫面」輸入同一組自訂通行碼，即自動加密雙向同步（雙雲端永久備援＋自動容錯首字大小寫）。
+                </p>
+
+                <form onSubmit={handleBind} className="flex gap-1.5">
+                  <div className="relative flex-1 min-w-0">
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={passInput}
+                      onChange={(e) => setPassInput(e.target.value)}
+                      placeholder="輸入妳的自訂通行碼…"
+                      className="input-cream py-2 pr-9 text-xs min-w-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A7E70]"
+                      aria-label="顯示或隱藏通行碼"
+                    >
+                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={connecting}
+                    className="px-3.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-bold shrink-0"
+                  >
+                    {connecting ? '對齊中…' : passcode ? '重新同步' : '啟用同步'}
+                  </button>
+                </form>
+
+                {passcode && (
+                  <div className="flex items-center justify-between text-xs pt-0.5">
+                    <span className="font-semibold text-[#5C5044]">
+                      狀態：
+                      {syncStatus === 'synced'
+                        ? '✅ 已與雲端對齊'
+                        : syncStatus === 'syncing'
+                          ? '🔄 同步中…'
+                          : syncStatus === 'pending'
+                            ? '🟠 待同步（已存本機保險箱）'
+                            : '準備就緒'}
+                    </span>
+                    <button
+                      onClick={onDisconnectPasscode}
+                      className="text-[#C83D33] font-semibold underline"
+                    >
+                      解除綁定
+                    </button>
+                  </div>
                 )}
               </div>
-            )}
-          </div>
+
+              <div className="space-y-2">
+                <button
+                  onClick={() => setShowSnapshots((v) => !v)}
+                  className="w-full py-2.5 rounded-xl bg-[#EFECE4] border border-[#DDD7C9] text-xs font-bold text-[#5C5044] flex items-center justify-center gap-1.5"
+                >
+                  <History className="w-3.5 h-3.5 text-[#C48E63]" />
+                  🛟 本機歷史快照救援（{snapshots.length} 份）
+                </button>
+                {showSnapshots && (
+                  <div className="space-y-1.5">
+                    {snapshots.length === 0 ? (
+                      <div className="text-xs text-center text-[#8A7E70] py-2">
+                        尚未產生異動快照（每次編輯會自動保留最近 6 份）
+                      </div>
+                    ) : (
+                      snapshots.map((sn) => (
+                        <div
+                          key={sn.id}
+                          className="doodle-card-soft px-3 py-2 flex items-center justify-between text-xs"
+                        >
+                          <div>
+                            <div className="font-semibold text-[#2D251E]">
+                              {new Date(sn.savedAt).toLocaleString('zh-TW')}
+                            </div>
+                            <div className="text-[#8A7E70]">
+                              {sn.tripCount} 趟旅程 · 共 {sn.spotCount} 個景點
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => {
+                              onRestoreSnapshot(sn.stateJson);
+                              onClose();
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#F2CA62] text-[#3F2E0C] font-bold"
+                          >
+                            還原
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

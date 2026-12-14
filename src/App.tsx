@@ -371,6 +371,18 @@ export default function App() {
     return list.filter((s) => s.tags.includes(tagFilter));
   }, [activeDay, tagFilter]);
 
+  const availableTags = useMemo(() => {
+    const present = new Set<SpotTag>();
+    for (const d of activeTrip.days) {
+      for (const s of d.spots) {
+        for (const tg of s.tags) present.add(tg);
+      }
+    }
+    return (['必去', 'VBP免費', '需預約', '雨備', 'SES'] as SpotTag[]).filter((t) =>
+      present.has(t)
+    );
+  }, [activeTrip]);
+
   const countdown = useMemo(() => getDaysCountdown(activeTrip.startDate), [activeTrip.startDate]);
   const sym = CURRENCY_META[activeTrip.currency].symbol;
 
@@ -752,7 +764,7 @@ export default function App() {
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-                    {(['all', '必去', 'VBP免費', '需預約', '雨備', 'SES'] as const).map((f) => (
+                    {(['all', ...availableTags] as const).map((f) => (
                       <button
                         key={f}
                         onClick={() => setTagFilter(f)}
@@ -937,14 +949,15 @@ export default function App() {
           onConnectPasscode={handleConnectPasscode}
           onDisconnectPasscode={handleDisconnectPasscode}
           onSelectTrip={(id) => commitState((prev) => ({ ...prev, activeTripId: id }))}
-          onCreateTrip={(title, dest, start, daysCount) => {
-            const created = createBlankTrip(title, dest, start, daysCount);
+          onCreateTrip={(title, dest, start, daysCount, currency) => {
+            const created = createBlankTrip(title, dest, start, daysCount, currency);
             commitState((prev) => ({
               ...prev,
               trips: [created, ...prev.trips],
               activeTripId: created.id,
               updatedAt: Date.now(),
             }));
+            setTagFilter('all');
             showToast(`🎉 已建立新旅程「${created.title}」！`);
           }}
           onDeleteTrip={(tripId) => {
