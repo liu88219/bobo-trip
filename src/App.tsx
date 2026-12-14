@@ -975,6 +975,7 @@ export default function App() {
           days={activeTrip.days}
           currentDayId={activeDay.id}
           currencySymbol={sym}
+          destinationHint={activeTrip.destination || activeTrip.title}
           onClose={() => setSpotModal({ open: false, editing: null })}
           onSave={handleSaveSpot}
           onDelete={spotModal.editing ? handleDeleteSpot : undefined}

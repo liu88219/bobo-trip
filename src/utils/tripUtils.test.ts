@@ -19,6 +19,7 @@ import {
   extractSimpleTextKeyless,
   normalizeExtractedSpots,
 } from '../services/reelImporter';
+import { searchCuratedBusanPlaces } from '../services/placeAutoFill';
 
 describe('BoboTrip core utilities', () => {
   it('computes day timeline with fixedTime and auto-calculated gaps', () => {
@@ -130,5 +131,16 @@ describe('BoboTrip core utilities', () => {
     expect(keyless.spots).toHaveLength(2);
     expect(keyless.spots[0].category).toBe('美食');
     expect(keyless.spots[1].category).toBe('咖啡廳');
+  });
+
+  it('finds curated Busan places instantly with Korean name and GPS coordinates', () => {
+    const hits = searchCuratedBusanPlaces('魚糕');
+    expect(hits.length).toBeGreaterThanOrEqual(1);
+    expect(hits[0].title).toContain('古來思魚糕');
+    expect(hits[0].localName).toBe('고래사어묵 해운대점');
+    expect(hits[0].lat).toBeGreaterThan(35);
+
+    const cafeHits = searchCuratedBusanPlaces('momos');
+    expect(cafeHits[0].category).toBe('咖啡廳');
   });
 });
