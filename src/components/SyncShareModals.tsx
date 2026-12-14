@@ -671,10 +671,10 @@ export const VaultTripsModal: React.FC<VaultTripsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => startEditTrip(t)}
-                          className="p-1.5 rounded-lg bg-[#FAF8F3] border border-[#DDD7C9] text-[#5C5044] hover:text-[#2D251E]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FAF8F3] border border-[#DDD7C9] text-xs font-bold text-[#5C5044] hover:text-[#2D251E]"
                           title="修改行程名稱與日期"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          <Edit3 className="w-3.5 h-3.5" /> 改名
                         </button>
                         {state.trips.length > 1 && (
                           <button

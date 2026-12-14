@@ -665,74 +665,51 @@ export default function App() {
     <div
       className={`min-h-screen bg-[#ECE8DF] text-[#2D251E] pb-24 ${largeText ? 'bobo-text-lg' : ''}`}
     >
-      {/* Sticky Cream Top Header */}
+      {/* Sticky Cream Top Header — Clean & Airy */}
       <header className="sticky top-0 z-30 bg-[#FAF8F3]/95 backdrop-blur-md border-b border-[#DDD7C9]">
-        <div className="max-w-2xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              onClick={() => setVaultState({ open: true, editTripId: null })}
-              className="flex items-center gap-2.5 min-w-0 text-left"
-            >
-              <img
-                src="./icon-192.png"
-                alt="BoboTrip"
-                className="w-9 h-9 rounded-[11px] shadow-sm border border-[#E6BC52] shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="text-[14.5px] font-bold leading-tight flex items-center gap-1 truncate">
-                  <span className="truncate">{activeTrip.title}</span>
-                  <CaretDown className="w-3.5 h-3.5 text-[#8A7E70] shrink-0" />
-                </div>
-                <div className="text-[11.5px] font-medium text-[#7A6E61] flex items-center gap-1.5 mt-0.5 tabular-nums">
-                  <span>
-                    {activeTrip.startDate} ～ {activeTrip.endDate}
-                  </span>
-                  {fingerprintBadge && (
-                    <span className="px-1.5 rounded-full bg-[#EFECE4] text-[#5C5044] font-semibold">
-                      {fingerprintBadge}
-                    </span>
-                  )}
-                  {syncStatus === 'pending' && (
-                    <span className="px-1.5 rounded-full bg-[#C83D33]/15 text-[#C83D33] font-semibold">
-                      待同步
-                    </span>
-                  )}
-                </div>
+        <div className="max-w-2xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+          <button
+            onClick={() => setVaultState({ open: true, editTripId: null })}
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+          >
+            <img
+              src="./icon-192.png"
+              alt="BoboTrip"
+              className="w-9 h-9 rounded-[11px] shadow-sm border border-[#E6BC52] shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="text-[15px] font-bold leading-tight flex items-center gap-1">
+                <span className="truncate">{activeTrip.title}</span>
+                <CaretDown className="w-3.5 h-3.5 text-[#8A7E70] shrink-0" />
               </div>
-            </button>
-            {!isReadOnlyShare && (
-              <button
-                onClick={() => setVaultState({ open: true, editTripId: activeTrip.id })}
-                className="w-7 h-7 rounded-lg bg-[#EFECE4] border border-[#DDD7C9] flex items-center justify-center text-[#5C5044] shrink-0"
-                title="修改行程名稱與日期"
-                aria-label="修改行程名稱與日期"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+              <div className="text-[11.5px] font-medium text-[#7A6E61] flex items-center gap-1.5 mt-0.5 tabular-nums truncate">
+                <span>
+                  {activeTrip.startDate.replace(/-/g, '/')} – {activeTrip.endDate.slice(5).replace('-', '/')}
+                </span>
+                {fingerprintBadge && (
+                  <span className="px-1.5 rounded-full bg-[#EFECE4] text-[#5C5044] font-semibold shrink-0">
+                    {fingerprintBadge}
+                  </span>
+                )}
+                {syncStatus === 'pending' && (
+                  <span className="px-1.5 rounded-full bg-[#C83D33]/15 text-[#C83D33] font-semibold shrink-0">
+                    待同步
+                  </span>
+                )}
+              </div>
+            </div>
+          </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
-              onClick={toggleLargeText}
-              className={`px-2.5 h-9 rounded-xl border text-xs font-bold transition-colors ${
-                largeText
-                  ? 'bg-[#2D251E] text-[#FAF8F3] border-[#2D251E]'
-                  : 'bg-[#EFECE4] text-[#5C5044] border-[#DDD7C9]'
-              }`}
-              title="切換大字／標準字體"
-            >
-              {largeText ? '大字' : '標準'}
-            </button>
-            <button
               onClick={() => syncWithCloud(undefined, false)}
-              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-xl bg-[#EFECE4] border border-[#DDD7C9] text-xs font-semibold text-[#2D251E] doodle-btn"
+              className="w-9 h-9 rounded-xl bg-[#EFECE4] border border-[#DDD7C9] flex items-center justify-center text-[#2D251E] doodle-btn"
               title="雲端同步"
+              aria-label="雲端同步"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 text-[#C48E63] ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                className={`w-4 h-4 text-[#C48E63] ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
               />
-              <span className="hidden sm:inline">雲端同步</span>
             </button>
             <button
               onClick={() => setShareOpen(true)}
@@ -1083,6 +1060,17 @@ export default function App() {
 
                   {scheduledSpots.length > 0 && (
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={toggleLargeText}
+                        className={`px-2 py-1 rounded-full text-xs font-semibold border ${
+                          largeText
+                            ? 'bg-[#2D251E] text-[#FAF8F3] border-[#2D251E]'
+                            : 'bg-[#F1EEE7] text-[#6B5E51] border-[#E5DFD2]'
+                        }`}
+                        title="切換大字／標準字體"
+                      >
+                        {largeText ? '大字' : 'Aa'}
+                      </button>
                       <button
                         onClick={() => setViewMode('agenda')}
                         className="px-2.5 py-1 rounded-full bg-[#F1EEE7] border border-[#E5DFD2] text-xs font-medium text-[#6B5E51]"

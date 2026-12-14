@@ -5,7 +5,7 @@ export const BUSAN_TRIP_ID = 'busan-2027-winter';
 export function createBusan2027StarterTrip(): TripPlan {
   return {
     id: BUSAN_TRIP_ID,
-    title: '🇰🇷 釜山冬季 5 天 4 夜（紅眼＋SES＋Hill Spa）',
+    title: '🇰🇷 釜山冬季 5 天 4 夜',
     destination: '韓國釜山 Busan',
     startDate: '2027-01-13',
     endDate: '2027-01-17',
