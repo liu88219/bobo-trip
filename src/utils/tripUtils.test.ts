@@ -8,6 +8,7 @@ import {
   formatLineTextItinerary,
   optimizeSpotsOrder,
   parseCoordsFromUrl,
+  reorderList,
 } from './tripUtils';
 import {
   isUneditedDefaultState,
@@ -22,7 +23,6 @@ describe('BoboTrip core utilities', () => {
     const scheduled = computeDaySchedule(day1);
     expect(scheduled[0].computedStart).toBe('06:00');
     expect(scheduled[0].computedEnd).toBe('07:00');
-    // SES fixed at 09:00
     const ses = scheduled.find((s) => s.id === 'd1-ses');
     expect(ses?.computedStart).toBe('09:00');
     expect(ses?.computedEnd).toBe('09:20');
@@ -81,9 +81,16 @@ describe('BoboTrip core utilities', () => {
     const merged = mergeTripStates(freshLocal, editedRemote);
     expect(merged.trips[0].title).toBe('Mona 修改後的釜山行程');
 
-    // Strips Base64 voucher images for localStorage quota protection
     editedRemote.trips[0].vouchers[0].photoUrl = 'data:image/jpeg;base64,AAAA';
     const slim = stripBase64ForLocalStorage(editedRemote);
     expect(slim.trips[0].vouchers[0].photoUrl).toBe(`idbphoto:${editedRemote.trips[0].vouchers[0].id}`);
+  });
+
+  it('reorders timeline items accurately via drag-and-drop helper', () => {
+    const arr = ['a', 'b', 'c', 'd'];
+    expect(reorderList(arr, 0, 2)).toEqual(['b', 'c', 'a', 'd']);
+    expect(reorderList(arr, 3, 1)).toEqual(['a', 'd', 'b', 'c']);
+    expect(reorderList(arr, 2, 2)).toEqual(['a', 'b', 'c', 'd']);
+    expect(reorderList(arr, -1, 2)).toEqual(['a', 'b', 'c', 'd']);
   });
 });

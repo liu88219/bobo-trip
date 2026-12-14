@@ -10,31 +10,53 @@ html,
 body {
   background-color: #ece8df;
   color: #2d251e;
+  font-feature-settings: "tnum" 1;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
 
 body {
   padding-bottom: env(safe-area-inset-bottom);
+  letter-spacing: 0.01em;
+}
+
+/* Eye-friendly large text mode toggle */
+.bobo-text-lg .spot-title {
+  font-size: 17px !important;
+  line-height: 1.45 !important;
+}
+
+.bobo-text-lg .spot-sub {
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+}
+
+.bobo-text-lg .spot-time {
+  font-size: 14.5px !important;
+}
+
+.bobo-text-lg .spot-note {
+  font-size: 14.5px !important;
+  line-height: 1.75 !important;
 }
 
 @layer components {
   .doodle-card {
     background: #faf8f3;
-    border: 1.5px solid #ddd7c9;
-    border-radius: 1.45rem;
-    box-shadow: 0 8px 24px -6px rgba(60, 48, 36, 0.07);
+    border: 1px solid #ddd7c9;
+    border-radius: 1.35rem;
+    box-shadow: 0 6px 20px -8px rgba(60, 48, 36, 0.08);
   }
 
   .doodle-card-soft {
-    background: #efece4;
-    border: 1px solid #e3ddd0;
-    border-radius: 1.15rem;
+    background: #f1eee7;
+    border: 1px solid #e5dfd2;
+    border-radius: 1rem;
   }
 
   .doodle-btn {
-    border-radius: 1rem;
-    box-shadow: 0 3px 0 rgba(30, 24, 20, 0.13);
+    border-radius: 0.95rem;
+    box-shadow: 0 2.5px 0 rgba(30, 24, 20, 0.11);
     transition:
       transform 0.12s ease,
       box-shadow 0.12s ease,
@@ -42,20 +64,20 @@ body {
   }
 
   .doodle-btn:hover {
-    filter: brightness(1.03);
+    filter: brightness(1.02);
   }
 
   .doodle-btn:active {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 rgba(30, 24, 20, 0.13);
+    transform: translateY(1.5px);
+    box-shadow: 0 1px 0 rgba(30, 24, 20, 0.11);
   }
 
   .input-cream {
-    @apply w-full rounded-2xl border border-[#DDD7C9] bg-[#FFFDF8] px-3.5 py-2.5 text-[14px] text-[#2D251E] placeholder:text-[#A79C8E] focus:outline-none focus:ring-2 focus:ring-[#F2CA62]/70 focus:border-[#E6BC52];
+    @apply w-full rounded-2xl border border-[#DDD7C9] bg-[#FFFDF8] px-3.5 py-2.5 text-[14.5px] text-[#2D251E] placeholder:text-[#A79C8E] focus:outline-none focus:ring-2 focus:ring-[#F2CA62]/70 focus:border-[#E6BC52];
   }
 
   .label-cream {
-    @apply block text-[12px] font-bold tracking-wide text-[#8A7E70] mb-1;
+    @apply block text-[12.5px] font-semibold tracking-wide text-[#7A6E61] mb-1;
   }
 }
 
@@ -82,6 +104,12 @@ body {
 .bobo-pin-marker {
   background: transparent;
   border: none;
+}
+
+.drag-handle {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sheet-enter {

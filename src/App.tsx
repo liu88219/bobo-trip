@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   Map as MapIcon,
@@ -8,18 +8,13 @@ import {
   RefreshCw,
   Share2,
   Plus,
-  ChevronUp,
-  ChevronDown,
-  Edit3,
-  Check,
-  Navigation,
   ExternalLink,
   ChevronDown as CaretDown,
   AlertTriangle,
+  ChevronsUpDown,
 } from 'lucide-react';
 import {
   BoboTripState,
-  CATEGORY_STYLE,
   CURRENCY_META,
   SpotItem,
   SpotTag,
@@ -27,11 +22,10 @@ import {
 } from './types/trip';
 import { createBlankTrip, createInitialState } from './data/busanStarter';
 import {
-  buildGoogleMapsSpotUrl,
-  buildNaverMapSpotUrl,
   computeDaySchedule,
   getDaysCountdown,
   optimizeSpotsOrder,
+  reorderList,
 } from './utils/tripUtils';
 import {
   fetchSharedTrip,
@@ -48,6 +42,7 @@ import {
   subscribeVaultWakeup,
 } from './services/cloudSync';
 import { deriveVaultIdentity } from './services/cryptoVault';
+import { TimelineList } from './components/TimelineList';
 import { TripMapView } from './components/TripMapView';
 import { SpotModal } from './components/SpotModal';
 import { TicketsTab } from './components/TicketsTab';
@@ -57,12 +52,22 @@ import { ShareModal, VaultTripsModal } from './components/SyncShareModals';
 
 type TabKey = 'itinerary' | 'map' | 'tickets' | 'checklist' | 'budget';
 
+const TEXT_SIZE_KEY = 'bobotrip_text_lg_v1';
+
 export default function App() {
   const [state, setState] = useState<BoboTripState>(() => createInitialState());
   const [hydrated, setHydrated] = useState(false);
   const [tab, setTab] = useState<TabKey>('itinerary');
   const [activeDayId, setActiveDayId] = useState<string>('day-1');
   const [tagFilter, setTagFilter] = useState<'all' | SpotTag>('all');
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [largeText, setLargeText] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(TEXT_SIZE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Cloud vault & share state
   const [passcode, setPasscode] = useState('');
@@ -98,11 +103,22 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const toggleLargeText = () => {
+    setLargeText((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(TEXT_SIZE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
   const activeTrip: TripPlan = useMemo(() => {
     return state.trips.find((t) => t.id === state.activeTripId) || state.trips[0];
   }, [state]);
 
-  // Keep activeDayId valid when switching trips
   useEffect(() => {
     if (!activeTrip) return;
     if (!activeTrip.days.some((d) => d.id === activeDayId)) {
@@ -163,7 +179,6 @@ export default function App() {
           const merged = mergeTripStates(local, pulled.state);
           setState(merged);
           await saveLocalState(merged);
-          // Only push back if local actually had newer user edits
           if (!isUneditedDefaultState(local) && merged.updatedAt > pulled.state.updatedAt) {
             const ok = await pushVaultToCloud(merged, pulled.matchedPasscode);
             setSyncStatus(ok ? 'synced' : 'pending');
@@ -190,7 +205,7 @@ export default function App() {
     [showToast]
   );
 
-  // Initial bootstrap: persistent storage -> local IDB/LS -> URL share or saved passcode pull
+  // Initial bootstrap
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -241,7 +256,7 @@ export default function App() {
     };
   }, [syncWithCloud]);
 
-  // Real-time ntfy SSE wakeup + visibilitychange / focus / online auto-sync
+  // Real-time wakeup + visibilitychange / focus / online auto-sync
   useEffect(() => {
     if (!passcode && !sharedKey) return;
     let cleanupSse = () => {};
@@ -290,7 +305,6 @@ export default function App() {
     };
   }, [passcode, sharedKey, syncWithCloud]);
 
-  // Persist & push debounced whenever state changes after user edit
   const pushTimerRef = useRef<number | null>(null);
 
   const commitState = useCallback(
@@ -356,25 +370,39 @@ export default function App() {
   const countdown = useMemo(() => getDaysCountdown(activeTrip.startDate), [activeTrip.startDate]);
   const sym = CURRENCY_META[activeTrip.currency].symbol;
 
-  const handleMoveSpot = (idx: number, delta: number) => {
+  const allExpanded = useMemo(
+    () => scheduledSpots.length > 0 && scheduledSpots.every((s) => !!expandedIds[s.id]),
+    [scheduledSpots, expandedIds]
+  );
+
+  const handleToggleAllExpand = () => {
+    if (allExpanded) {
+      setExpandedIds({});
+    } else {
+      const next: Record<string, boolean> = {};
+      scheduledSpots.forEach((s) => {
+        next[s.id] = true;
+      });
+      setExpandedIds(next);
+    }
+  };
+
+  const handleReorderSpot = (fromIndex: number, toIndex: number) => {
     if (isReadOnlyShare || !activeDay) return;
-    const target = idx + delta;
-    if (target < 0 || target >= activeDay.spots.length) return;
+    if (fromIndex === toIndex) return;
     updateActiveTrip((t) => ({
       ...t,
       days: t.days.map((d) => {
         if (d.id !== activeDay.id) return d;
-        const nextSpots = [...d.spots];
-        const tmp = nextSpots[idx];
-        nextSpots[idx] = nextSpots[target];
-        nextSpots[target] = tmp;
-        // Clear fixedTime on moved items so timeline smoothly recalculates
-        nextSpots[idx] = { ...nextSpots[idx], fixedTime: undefined };
-        nextSpots[target] = { ...nextSpots[target], fixedTime: undefined };
-        return { ...d, spots: nextSpots };
+        const reordered = reorderList(d.spots, fromIndex, toIndex);
+        // Clear fixedTime on moved item so its timestamp flows cleanly in its new slot
+        const updated = reordered.map((s, i) =>
+          i === toIndex ? { ...s, fixedTime: undefined } : s
+        );
+        return { ...d, spots: updated };
       }),
     }));
-    showToast('✨ 已調整順序並自動重算時間表！');
+    showToast('✨ 已移動順序並自動重算時間表！');
   };
 
   const handleSaveSpot = (spot: SpotItem, targetDayId: string) => {
@@ -464,14 +492,16 @@ export default function App() {
 
   if (!hydrated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#ECE8DF] text-[#5C5044] text-sm font-bold">
+      <div className="min-h-screen flex items-center justify-center bg-[#ECE8DF] text-[#5C5044] text-sm font-semibold">
         🧸 正在載入 Quokka &amp; BOBO 行程本…
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#ECE8DF] text-[#2D251E] pb-24">
+    <div
+      className={`min-h-screen bg-[#ECE8DF] text-[#2D251E] pb-24 ${largeText ? 'bobo-text-lg' : ''}`}
+    >
       {/* Sticky Cream Top Header */}
       <header className="sticky top-0 z-30 bg-[#FAF8F3]/95 backdrop-blur-md border-b border-[#DDD7C9]">
         <div className="max-w-2xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -485,21 +515,21 @@ export default function App() {
               className="w-9 h-9 rounded-[11px] shadow-sm border border-[#E6BC52] shrink-0"
             />
             <div className="min-w-0">
-              <div className="text-sm font-extrabold leading-tight flex items-center gap-1 truncate">
+              <div className="text-[14.5px] font-bold leading-tight flex items-center gap-1 truncate">
                 <span className="truncate">{activeTrip.title}</span>
                 <CaretDown className="w-3.5 h-3.5 text-[#8A7E70] shrink-0" />
               </div>
-              <div className="text-[11px] font-bold text-[#8A7E70] flex items-center gap-1.5 mt-0.5">
+              <div className="text-[11.5px] font-medium text-[#7A6E61] flex items-center gap-1.5 mt-0.5 tabular-nums">
                 <span>
                   {activeTrip.startDate} ～ {activeTrip.endDate}
                 </span>
                 {fingerprintBadge && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-[#EFECE4] text-[#5C5044]">
+                  <span className="px-1.5 rounded-full bg-[#EFECE4] text-[#5C5044] font-semibold">
                     {fingerprintBadge}
                   </span>
                 )}
                 {syncStatus === 'pending' && (
-                  <span className="px-1.5 rounded-full bg-[#C83D33]/15 text-[#C83D33]">
+                  <span className="px-1.5 rounded-full bg-[#C83D33]/15 text-[#C83D33] font-semibold">
                     待同步
                   </span>
                 )}
@@ -509,8 +539,19 @@ export default function App() {
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
+              onClick={toggleLargeText}
+              className={`px-2.5 h-9 rounded-xl border text-xs font-bold transition-colors ${
+                largeText
+                  ? 'bg-[#2D251E] text-[#FAF8F3] border-[#2D251E]'
+                  : 'bg-[#EFECE4] text-[#5C5044] border-[#DDD7C9]'
+              }`}
+              title="切換大字／標準字體"
+            >
+              {largeText ? '大字' : '標準'}
+            </button>
+            <button
               onClick={() => syncWithCloud(undefined, false)}
-              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-xl bg-[#EFECE4] border border-[#DDD7C9] text-xs font-extrabold text-[#2D251E] doodle-btn"
+              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-xl bg-[#EFECE4] border border-[#DDD7C9] text-xs font-semibold text-[#2D251E] doodle-btn"
               title="雲端同步"
             >
               <RefreshCw
@@ -520,7 +561,7 @@ export default function App() {
             </button>
             <button
               onClick={() => setShareOpen(true)}
-              className="inline-flex items-center gap-1 px-3 h-9 rounded-xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-extrabold doodle-btn"
+              className="inline-flex items-center gap-1 px-3 h-9 rounded-xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold doodle-btn"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>分享</span>
@@ -532,7 +573,7 @@ export default function App() {
       {/* Main Content Container */}
       <main className="max-w-2xl mx-auto px-3.5 pt-3.5 space-y-3.5">
         {isReadOnlyShare && (
-          <div className="doodle-card p-3 bg-[#F2CA62]/25 border-[#E6BC52] flex items-center justify-between gap-2 text-xs font-bold">
+          <div className="doodle-card p-3 bg-[#F2CA62]/25 border-[#E6BC52] flex items-center justify-between gap-2 text-xs font-semibold">
             <div className="flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 text-[#8B5E00] shrink-0" />
               <span>目前為唯讀檢視模式（無法修改）</span>
@@ -551,17 +592,17 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 1: ITINERARY */}
+        {/* TAB 1: STYLE 1 CLEAN LEFT TIMELINE WITH DRAG-TO-REORDER */}
         {tab === 'itinerary' && (
           <div className="space-y-3.5">
-            {/* Dinotaeng Quokka & BOBO Travel Hero Banner */}
-            <div className="rounded-[1.5rem] overflow-hidden border-[1.5px] border-[#DDD7C9] bg-[#DBD7CA] relative shadow-sm">
+            {/* Compact Dinotaeng Travel Hero Banner */}
+            <div className="rounded-[1.4rem] overflow-hidden border border-[#DDD7C9] bg-[#DBD7CA] relative shadow-sm">
               <img
                 src="./hero-bobo-trip.webp"
                 alt="Quokka & BOBO Travel"
-                className="w-full h-40 sm:h-48 object-cover block"
+                className="w-full h-32 sm:h-40 object-cover block"
               />
-              <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#F2CA62] text-[#3F2E0C] text-xs font-extrabold shadow-sm">
+              <span className="absolute top-2.5 left-2.5 px-3 py-1 rounded-full bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold shadow-sm">
                 {countdown.label}
               </span>
               {activeTrip.splitMatesUrl && (
@@ -569,7 +610,7 @@ export default function App() {
                   href={activeTrip.splitMatesUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-[#FAF8F3]/95 border border-[#DDD7C9] text-xs font-extrabold text-[#2D251E] inline-flex items-center gap-1 shadow-sm"
+                  className="absolute bottom-2.5 right-2.5 px-3 py-1 rounded-full bg-[#FAF8F3]/95 border border-[#DDD7C9] text-xs font-bold text-[#2D251E] inline-flex items-center gap-1 shadow-sm"
                 >
                   💸 分帳群組 <ExternalLink className="w-3 h-3" />
                 </a>
@@ -582,7 +623,7 @@ export default function App() {
                 <button
                   key={d.id}
                   onClick={() => setActiveDayId(d.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap border transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap border transition-colors ${
                     d.id === activeDay?.id
                       ? 'bg-[#2D251E] text-[#FAF8F3] border-[#2D251E]'
                       : 'bg-[#FAF8F3] text-[#5C5044] border-[#DDD7C9]'
@@ -612,260 +653,121 @@ export default function App() {
                     setActiveDayId(newDay.id);
                     showToast(`➕ 已新增 Day ${num}！`);
                   }}
-                  className="px-3 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap border border-dashed border-[#C48E63] text-[#8B5E3C] bg-[#FAF8F3]/70"
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border border-dashed border-[#C48E63] text-[#8B5E3C] bg-[#FAF8F3]/70"
                 >
                   ＋加一天
                 </button>
               )}
             </div>
 
-            {/* Day Theme + Filter + Add Spot Bar */}
+            {/* Clean Day Summary + Filter + Expand All Bar */}
             {activeDay && (
-              <div className="doodle-card p-3 space-y-2.5">
+              <div className="doodle-card px-4 py-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-[#2D251E] truncate">
+                    <div className="text-[15px] font-bold text-[#2D251E] truncate">
                       {activeDay.theme}
                     </div>
-                    {!activeDay.isBackup && (
-                      <div className="text-xs text-[#8A7E70] flex items-center gap-2 mt-0.5">
-                        <span>出發基準時間：</span>
-                        {!isReadOnlyShare ? (
-                          <input
-                            type="time"
-                            value={activeDay.startTime}
-                            onChange={(e) =>
-                              updateActiveTrip((t) => ({
-                                ...t,
-                                days: t.days.map((d) =>
-                                  d.id === activeDay.id ? { ...d, startTime: e.target.value } : d
-                                ),
-                              }))
-                            }
-                            className="bg-[#EFECE4] rounded-lg px-2 py-0.5 font-extrabold text-[#2D251E] text-xs"
-                          />
-                        ) : (
-                          <span className="font-bold">{activeDay.startTime}</span>
-                        )}
-                      </div>
-                    )}
+                    <div className="text-xs text-[#7A6E61] flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                      {!activeDay.isBackup && (
+                        <span className="inline-flex items-center gap-1">
+                          <span>出發</span>
+                          {!isReadOnlyShare ? (
+                            <input
+                              type="time"
+                              value={activeDay.startTime}
+                              onChange={(e) =>
+                                updateActiveTrip((t) => ({
+                                  ...t,
+                                  days: t.days.map((d) =>
+                                    d.id === activeDay.id
+                                      ? { ...d, startTime: e.target.value }
+                                      : d
+                                  ),
+                                }))
+                              }
+                              className="bg-[#EFECE4] rounded-lg px-2 py-0.5 font-semibold text-[#2D251E] text-xs tabular-nums"
+                            />
+                          ) : (
+                            <span className="font-semibold">{activeDay.startTime}</span>
+                          )}
+                        </span>
+                      )}
+                      {!isReadOnlyShare && tagFilter === 'all' && (
+                        <span className="text-[#9A8E80]">· 按住 ⋮⋮ 上下拖曳改順序</span>
+                      )}
+                    </div>
                   </div>
                   {!isReadOnlyShare && (
                     <button
                       onClick={() => setSpotModal({ open: true, editing: null })}
-                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-extrabold shrink-0 doodle-btn"
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#F2CA62] text-[#3F2E0C] text-xs font-bold shrink-0 doodle-btn"
                     >
-                      <Plus className="w-3.5 h-3.5" /> 新增景點
+                      <Plus className="w-3.5 h-3.5" /> 新增
                     </button>
                   )}
                 </div>
 
-                <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-                  {(['all', '必去', 'VBP免費', '需預約', '雨備', 'SES'] as const).map((f) => (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                    {(['all', '必去', 'VBP免費', '需預約', '雨備', 'SES'] as const).map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => setTagFilter(f)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap border ${
+                          tagFilter === f
+                            ? 'bg-[#C48E63] text-[#FAF8F3] border-[#C48E63] font-semibold'
+                            : 'bg-[#F1EEE7] text-[#6B5E51] border-[#E5DFD2]'
+                        }`}
+                      >
+                        {f === 'all' ? '全部' : f}
+                      </button>
+                    ))}
+                  </div>
+
+                  {scheduledSpots.length > 0 && (
                     <button
-                      key={f}
-                      onClick={() => setTagFilter(f)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap border ${
-                        tagFilter === f
-                          ? 'bg-[#C48E63] text-[#FAF8F3] border-[#C48E63]'
-                          : 'bg-[#EFECE4] text-[#5C5044] border-[#E3DDD0]'
-                      }`}
+                      onClick={handleToggleAllExpand}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1EEE7] border border-[#E5DFD2] text-xs font-medium text-[#6B5E51] shrink-0"
                     >
-                      {f === 'all' ? '全部' : f}
+                      <ChevronsUpDown className="w-3 h-3" />
+                      {allExpanded ? '全部收合' : '全部展開'}
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Timeline Spot Cards */}
-            <div className="space-y-2.5">
-              {scheduledSpots.length === 0 ? (
-                <div className="doodle-card p-6 text-center space-y-2">
-                  <div className="text-2xl">🧸🍡</div>
-                  <div className="text-sm font-extrabold text-[#2D251E]">
-                    這一天還沒有符合條件的行程點
-                  </div>
-                  <div className="text-xs text-[#8A7E70]">
-                    點上方「＋ 新增景點」加入想去的美食、咖啡廳或景點！
-                  </div>
-                </div>
-              ) : (
-                scheduledSpots.map((spot) => {
-                  const cat = CATEGORY_STYLE[spot.category];
-                  return (
-                    <React.Fragment key={spot.id}>
-                      <div
-                        className={`doodle-card p-3.5 space-y-2 transition-opacity ${
-                          spot.done ? 'opacity-70' : ''
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {!activeDay?.isBackup && (
-                                <span className="text-xs font-black text-[#C48E63] tabular-nums">
-                                  {spot.computedStart}–{spot.computedEnd}
-                                  {spot.fixedTime ? ' 📌' : ''}
-                                </span>
-                              )}
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-xs font-bold ${cat.badgeClass}`}
-                              >
-                                {cat.emoji} {spot.category}
-                              </span>
-                              {spot.tags.map((tg) => (
-                                <span
-                                  key={tg}
-                                  className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
-                                    tg === 'VBP免費'
-                                      ? 'bg-[#2DB400]/15 text-[#1B6E00]'
-                                      : tg === '需預約'
-                                        ? 'bg-[#C83D33]/15 text-[#C83D33]'
-                                        : tg === 'SES'
-                                          ? 'bg-[#1E3158]/15 text-[#1E3158]'
-                                          : 'bg-[#F2CA62]/40 text-[#59400A]'
-                                  }`}
-                                >
-                                  {tg}
-                                </span>
-                              ))}
-                            </div>
-                            <h3
-                              className={`text-[15px] font-extrabold text-[#2D251E] mt-1 leading-snug ${
-                                spot.done ? 'line-through' : ''
-                              }`}
-                            >
-                              {spot.title}
-                            </h3>
-                            {spot.localName && (
-                              <div className="text-xs font-semibold text-[#8A7E70] mt-0.5">
-                                {spot.localName}
-                              </div>
-                            )}
-                          </div>
-
-                          {!isReadOnlyShare && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              {tagFilter === 'all' && (
-                                <>
-                                  <button
-                                    onClick={() => handleMoveSpot(spot.indexInDay, -1)}
-                                    className="w-7 h-7 rounded-lg bg-[#EFECE4] border border-[#DDD7C9] flex items-center justify-center text-[#5C5044]"
-                                    title="往上移"
-                                  >
-                                    <ChevronUp className="w-4 h-4" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleMoveSpot(spot.indexInDay, 1)}
-                                    className="w-7 h-7 rounded-lg bg-[#EFECE4] border border-[#DDD7C9] flex items-center justify-center text-[#5C5044]"
-                                    title="往下移"
-                                  >
-                                    <ChevronDown className="w-4 h-4" />
-                                  </button>
-                                </>
-                              )}
-                              <button
-                                onClick={() => setSpotModal({ open: true, editing: spot })}
-                                className="w-7 h-7 rounded-lg bg-[#EFECE4] border border-[#DDD7C9] flex items-center justify-center text-[#5C5044]"
-                                title="編輯景點"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="text-xs text-[#5C5044] space-y-1 leading-relaxed">
-                          {spot.transport && <div>🚇 {spot.transport}</div>}
-                          <div className="text-[#8A7E70]">
-                            ⏱️ 停留 {spot.durationMins} 分鐘
-                            {spot.cost
-                              ? ` · 預估 ${sym}${spot.cost.toLocaleString()} (≈ NT$${Math.round(
-                                  spot.cost *
-                                    (activeTrip.exchangeRateToTwd ||
-                                      CURRENCY_META[activeTrip.currency].defaultToTwd)
-                                ).toLocaleString()})`
-                              : ''}
-                          </div>
-                          {spot.note && (
-                            <div className="doodle-card-soft px-2.5 py-1.5 text-xs text-[#5C5044]">
-                              {spot.note}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#EFECE4] text-xs font-extrabold">
-                          <button
-                            disabled={isReadOnlyShare}
-                            onClick={() =>
-                              updateActiveTrip((t) => ({
-                                ...t,
-                                days: t.days.map((d) =>
-                                  d.id === activeDay?.id
-                                    ? {
-                                        ...d,
-                                        spots: d.spots.map((s) =>
-                                          s.id === spot.id ? { ...s, done: !s.done } : s
-                                        ),
-                                      }
-                                    : d
-                                ),
-                              }))
-                            }
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${
-                              spot.done
-                                ? 'bg-[#F2CA62] text-[#3F2E0C]'
-                                : 'bg-[#EFECE4] text-[#5C5044]'
-                            }`}
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            {spot.done ? '已打卡' : '標記打卡'}
-                          </button>
-
-                          <div className="flex items-center gap-1.5">
-                            {spot.link && (
-                              <a
-                                href={spot.link}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-2.5 py-1 rounded-full bg-[#EFECE4] text-[#5C5044] inline-flex items-center gap-1"
-                              >
-                                連結 <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                            <a
-                              href={buildNaverMapSpotUrl(spot)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2.5 py-1 rounded-full bg-[#2DB400]/15 text-[#1B6E00]"
-                            >
-                              Naver
-                            </a>
-                            <a
-                              href={buildGoogleMapsSpotUrl(spot)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2D251E] text-[#FAF8F3]"
-                            >
-                              <Navigation className="w-3 h-3" /> 導航
-                            </a>
-                          </div>
-                        </div>
-                      </div>
-
-                      {!activeDay?.isBackup &&
-                        spot.travelMinsAfter > 0 &&
-                        spot.indexInDay < (activeDay?.spots.length || 0) - 1 && (
-                          <div className="text-center text-xs font-bold text-[#8A7E70] -my-1">
-                            ↓ 移動前往下一站約 {spot.travelMinsAfter} 分鐘
-                          </div>
-                        )}
-                    </React.Fragment>
-                  );
-                })
-              )}
-            </div>
+            {/* Style 1 Clean Left-Timeline with Smooth Touch/Desktop Drag Reorder */}
+            <TimelineList
+              spots={scheduledSpots}
+              isBackupDay={!!activeDay?.isBackup}
+              canDrag={tagFilter === 'all'}
+              readOnly={isReadOnlyShare}
+              currency={activeTrip.currency}
+              exchangeRateToTwd={activeTrip.exchangeRateToTwd}
+              expandedIds={expandedIds}
+              onToggleExpand={(id) =>
+                setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }))
+              }
+              onToggleDone={(spotId) =>
+                updateActiveTrip((t) => ({
+                  ...t,
+                  days: t.days.map((d) =>
+                    d.id === activeDay?.id
+                      ? {
+                          ...d,
+                          spots: d.spots.map((s) =>
+                            s.id === spotId ? { ...s, done: !s.done } : s
+                          ),
+                        }
+                      : d
+                  ),
+                }))
+              }
+              onEditSpot={(spot) => setSpotModal({ open: true, editing: spot })}
+              onMoveSpot={handleReorderSpot}
+            />
           </div>
         )}
 
@@ -925,7 +827,7 @@ export default function App() {
               <button
                 key={key}
                 onClick={() => setTab(key)}
-                className={`flex flex-col items-center justify-center py-1.5 rounded-2xl text-xs font-extrabold transition-colors ${
+                className={`flex flex-col items-center justify-center py-1.5 rounded-2xl text-xs font-bold transition-colors ${
                   active
                     ? 'bg-[#F2CA62] text-[#3F2E0C]'
                     : 'text-[#8A7E70] hover:text-[#2D251E]'
@@ -941,7 +843,7 @@ export default function App() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[92%] px-4 py-2.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-extrabold text-center shadow-xl">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[92%] px-4 py-2.5 rounded-2xl bg-[#2D251E] text-[#FAF8F3] text-xs font-semibold text-center shadow-xl">
           {toast}
         </div>
       )}

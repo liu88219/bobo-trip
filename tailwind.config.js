@@ -4,13 +4,13 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        rounded: [
-          '"Quicksand"',
-          '"Zen Maru Gothic"',
-          '"Noto Sans TC"',
+        sans: [
+          '"Inter"',
           '-apple-system',
           'BlinkMacSystemFont',
           '"PingFang TC"',
+          '"Noto Sans TC"',
+          '"Microsoft JhengHei"',
           'sans-serif',
         ],
       },
